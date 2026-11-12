@@ -26,6 +26,26 @@
         }
         .animate-score-reveal { animation: scoreReveal 0.42s ease-out; }
 
+        /* Münz-Belohnung: Münze fällt von oben in den Behälter, Behälter hüpft, am Ende glänzt er. */
+        @keyframes coinDrop {
+          0% { transform: translateY(-30px) rotate(0deg); opacity: 0; }
+          15% { opacity: 1; }
+          85% { opacity: 1; }
+          100% { transform: translateY(var(--coin-fall, 90px)) rotate(540deg); opacity: 0; }
+        }
+        .coin-drop { opacity: 0; animation: coinDrop 0.55s ease-in forwards; }
+        @keyframes coinBump {
+          0% { transform: scale(1); }
+          40% { transform: scale(1.12, 0.92); }
+          100% { transform: scale(1); }
+        }
+        .coin-bump { animation: coinBump 0.22s ease-out; }
+        @keyframes coinGlow {
+          0%, 100% { filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.5)); }
+          50% { filter: drop-shadow(0 0 16px rgba(251, 191, 36, 0.95)); }
+        }
+        .coin-glow { animation: coinGlow 1.4s ease-in-out infinite; }
+
         body { overscroll-behavior-y: none; }
         canvas { touch-action: none; }
       /* Gleicher Home-Knopf in allen LernKumpel-Apps (immer links oben). */
@@ -57,7 +77,7 @@
     <script type="text/babel" data-type="module">
         import { initializeApp } from 'firebase/app';
         import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-        import { getFirestore, doc, onSnapshot, setDoc, updateDoc, getDoc, arrayUnion, collection, query, where, documentId } from 'firebase/firestore';
+        import { getFirestore, doc, onSnapshot, setDoc, updateDoc, getDoc, arrayUnion, increment, collection, query, where, documentId } from 'firebase/firestore';
 
         const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
@@ -486,6 +506,143 @@
           };
         };
 
+        // --- MAL-DUELL (2 Spieler, ein Gerät) ---
+        // Abwechselnd an einem Tablet: Jedes Kind bekommt ein eigenes Motiv aus seiner Stufe,
+        // die KI rät live mit (wie bei Montagsmaler). Wer schneller erkannt wird, gewinnt die Runde.
+        // Eigene Stufen pro Kind gleichen Alters-/Könnensunterschiede aus.
+        const DUEL_ROUNDS = 3;
+        const DUEL_TURN_SECONDS = 60;
+        // Erkannt = das Ziel ist die Top-Antwort UND hat mindestens diese Wahrscheinlichkeit.
+        const DUEL_TARGET_MIN_PROB = 0.4;
+        const DUEL_CHEAT_MIN_PROB = 0.6; // geschriebene Wörter statt Bild zählen nicht
+        const DUEL_COINS_PLAY = 3;     // fürs Mitmachen, damit auch Verlierer etwas bekommen
+        const DUEL_COINS_PER_HIT = 5;
+        const DUEL_COINS_WIN = 10;
+        const DUEL_COINS_TIE = 5;
+        const DUEL_LOOK_SECONDS = 3;   // die KI schaut alle 3 s aufs Bild (nur wenn sich etwas geändert hat)
+        const DECISIONS_URL = 'https://openrouter.ai/api/alpha/decisions';
+        const DECISIONS_MODEL = 'google/gemini-decision-1';
+        // Null-Optionen: ohne sie müsste die KI bei einem einzelnen Strich irgendein Motiv wählen (Zufallstreffer).
+        const NOTHING_OPTIONS = [
+          { key: 'unfertig', label: 'erst ein, zwei Striche oder einfache Formen, noch unfertig', emoji: '' },
+          { key: 'gekritzel', label: 'wildes Gekritzel oder ein unerkennbarer Klecks', emoji: '' }
+        ];
+        const NOTHING_KEYS = NOTHING_OPTIONS.map((option) => option.key);
+        // Motive, die man nicht "erkennen" kann (persönlich, abstrakt, Farb-/Formregeln), fallen raus.
+        const NOT_GUESSABLE = /\b(dein|deine|deinen|deinem|dich|etwas|Linien|Muster|Familie|nur)\b/;
+        const DUEL_LEVELS = [
+          { key: 'leicht', label: 'Leicht', symbol: '🟢', hint: 'Sonne, Haus, Fisch', maxPoints: 100 },
+          { key: 'mittel', label: 'Mittel', symbol: '🟡', hint: 'Tiere, Fahrzeuge', maxPoints: 150 },
+          { key: 'schwer', label: 'Schwer', symbol: '🔴', hint: 'Katze mit Sonnenbrille', maxPoints: 200 }
+        ];
+        const DUEL_TASKS = DRAW_TASKS
+          .filter((task) => task.maxPoints <= 200 && !NOT_GUESSABLE.test(task.prompt))
+          .map((task) => ({ ...task, key: sanitizeKey(task.prompt) }));
+        function sanitizeKey(prompt) {
+          return prompt.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+            .replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+        }
+        const getDuelLevel = (key) => DUEL_LEVELS.find((level) => level.key === key) || DUEL_LEVELS[0];
+        const getDuelPool = (levelKey) => DUEL_TASKS.filter((task) => task.maxPoints === getDuelLevel(levelKey).maxPoints);
+        // "einen Fisch im Meer" -> "Fisch": das erste großgeschriebene Wort ist das Hauptmotiv.
+        const headWord = (prompt) => (prompt.match(/\b[A-ZÄÖÜ][\wäöüß]*/) || [prompt])[0];
+
+        // Antwortmöglichkeiten für die KI: alle Motive, die im Duell vorkommen können, plus die Null-Optionen.
+        // So ist jede Runde gleich schwer, und die KI kann alles benennen, was ein Kind malen könnte.
+        // Ausnahme: genauere Varianten des Ziels ("Fisch mit bunten Streifen" beim Ziel "Fisch") fliegen raus,
+        // sonst verliert, wer zu schön malt. Die Grundform ("eine Katze" beim Ziel "Katze mit Sonnenbrille")
+        // bleibt drin, damit das Extra wirklich gemalt werden muss.
+        // Alphabetisch sortiert, damit die Position nichts über das Ziel verrät.
+        const buildDuelOptions = (task) => {
+          const head = headWord(task.prompt);
+          const seen = new Set();
+          return DUEL_TASKS
+            .filter((other) => other.key === task.key
+              || headWord(other.prompt) !== head
+              || other.prompt.length < task.prompt.length)
+            .filter((other) => !seen.has(other.key) && seen.add(other.key))
+            .sort((x, y) => x.key.localeCompare(y.key))
+            .map((entry) => ({ key: entry.key, label: entry.prompt, emoji: entry.emoji }))
+            .concat(NOTHING_OPTIONS);
+        };
+
+        const formatSeconds = (ms) => `${Math.round(ms / 1000)} s`;
+
+        // Sprachausgabe wie im Zahlen-Flieger: ausdrücklich eine deutsche Stimme wählen
+        // (sonst liest je nach Gerät eine englische Standardstimme den deutschen Text), etwas langsamer und heller.
+        // Gibt es mehrere deutsche Stimmen, gewinnt die beste: Google/Microsoft/"Natural" vor MBROLA
+        // vor der schlichten espeak-Stimme "German" vor Varianten wie "German+klatt4" (Firefox unter Linux).
+        let germanVoice = null;
+        const rateGermanVoice = (voice) => {
+          if (!/^de/i.test(voice.lang)) return -1;
+          let score = 0;
+          if (/google|microsoft|natural|neural|online|premium|enhanced/i.test(voice.name)) score += 4;
+          if (/mbrola/i.test(voice.name)) score += 2;
+          if (voice.name.indexOf('+') < 0) score += 1;
+          if (/^de[-_]DE$/i.test(voice.lang)) score += 1;
+          return score;
+        };
+        const findGermanVoice = () => {
+          const voices = window.speechSynthesis?.getVoices() || [];
+          germanVoice = null;
+          let best = -1;
+          voices.forEach((voice) => {
+            const score = rateGermanVoice(voice);
+            if (score > best) { best = score; germanVoice = voice; }
+          });
+        };
+        if (window.speechSynthesis) {
+          findGermanVoice();
+          window.speechSynthesis.onvoiceschanged = findGermanVoice;
+        }
+        // interrupt=false: nicht in einen laufenden Satz reinreden (für die Live-Vermutungen der KI).
+        const speakGerman = (text, interrupt = true) => {
+          try {
+            if (!window.speechSynthesis || !window.SpeechSynthesisUtterance || !text) return false;
+            if (!interrupt && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) return false;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'de-DE';
+            if (germanVoice) utterance.voice = germanVoice;
+            utterance.rate = 0.95;
+            utterance.pitch = 1.1;
+            window.speechSynthesis.speak(utterance);
+            return true;
+          } catch {
+            return false; // Ohne Sprachausgabe geht es auch.
+          }
+        };
+
+        // Ergebnis eines Duells aus den Zügen berechnen: pro Runde gewinnt, wer schneller erkannt wurde.
+        const computeDuelResult = (duel) => {
+          const wins = [0, 0];
+          const hits = [0, 0];
+          const totalMs = [0, 0];
+          const rounds = [];
+          for (let round = 0; round < DUEL_ROUNDS; round += 1) {
+            const entries = [0, 1].map((playerIdx) => duel.turns.find((turn) => turn.round === round && turn.playerIdx === playerIdx));
+            const times = entries.map((turn) => (turn?.recognized ? turn.timeMs : null));
+            let winnerIdx = null;
+            if (times[0] !== null && (times[1] === null || times[0] < times[1])) winnerIdx = 0;
+            if (times[1] !== null && (times[0] === null || times[1] < times[0])) winnerIdx = 1;
+            if (winnerIdx !== null) wins[winnerIdx] += 1;
+            entries.forEach((turn, idx) => {
+              if (turn?.recognized) { hits[idx] += 1; totalMs[idx] += turn.timeMs; }
+            });
+            rounds.push({ round, entries, winnerIdx });
+          }
+          let winnerIdx = null;
+          if (wins[0] !== wins[1]) winnerIdx = wins[0] > wins[1] ? 0 : 1;
+          else if (hits[0] !== hits[1]) winnerIdx = hits[0] > hits[1] ? 0 : 1;
+          else if (hits[0] > 0 && totalMs[0] !== totalMs[1]) winnerIdx = totalMs[0] < totalMs[1] ? 0 : 1;
+          return { wins, hits, totalMs, rounds, winnerIdx };
+        };
+
+        const readLocalJson = (key, fallback) => {
+          try { return JSON.parse(localStorage.getItem(key) || '') || fallback; } catch { return fallback; }
+        };
+        const duelPairKey = (idA, idB) => [idA, idB].sort().join('|');
+
         // --- AVATAR (Sonderaufgabe) ---
         // Der Avatar landet als kleines rundes Bild im Profil (global_profiles.avatarImage)
         // und erscheint in allen LernKumpel-Apps. AVATAR_MAX_CHARS muss zu firestore.rules passen.
@@ -560,6 +717,107 @@
             ? <img src={profile.avatarImage} alt="" className={`rounded-full inline-block shrink-0 bg-white ${className}`} style={{ width: size, height: size }} />
             : <span className={`inline-block leading-none ${className}`} style={{ fontSize: Math.round(size * 0.8) }}>{profile?.avatar}</span>
         );
+
+        // --- MÜNZ-BELOHNUNG ---
+        // Münzen fallen nacheinander in einen Behälter, der Zähler läuft mit. Je mehr Münzen,
+        // desto größer der Behälter: Münzstapel -> Goldsack -> Schatztruhe.
+        const COIN_TIERS = [
+          { min: 25, key: 'chest', text: 'Eine ganze Schatztruhe!' },
+          { min: 10, key: 'sack', text: 'Ein Goldsack voller Münzen!' },
+          { min: 1, key: 'pile', text: 'Klimper, klimper!' }
+        ];
+        const MAX_FALLING_COINS = 12;
+
+        const CoinIcon = ({ size = 28, className = '', style }) => (
+          <svg width={size} height={size} viewBox="0 0 32 32" className={className} style={style} aria-hidden="true">
+            <circle cx="16" cy="16" r="15" fill="#f59e0b" />
+            <circle cx="16" cy="16" r="12" fill="#fcd34d" stroke="#d97706" strokeWidth="1.5" />
+            <path d="M16 8.5l2.2 4.6 5 .6-3.7 3.4 1 4.9L16 19.6l-4.5 2.4 1-4.9-3.7-3.4 5-.6z" fill="#f59e0b" />
+            <ellipse cx="11" cy="10" rx="3" ry="1.6" fill="#fff" opacity="0.6" transform="rotate(-35 11 10)" />
+          </svg>
+        );
+
+        const TreasureChest = ({ size }) => (
+          <svg width={size} height={size * 0.9} viewBox="0 0 100 90" aria-hidden="true">
+            {/* offener Deckel hinten */}
+            <path d="M12 38 L18 8 Q50 -4 82 8 L88 38 Z" fill="#92400e" stroke="#451a03" strokeWidth="3" />
+            <path d="M20 34 L24 13 Q50 4 76 13 L80 34 Z" fill="#78350f" />
+            {/* Goldberg */}
+            <ellipse cx="50" cy="42" rx="36" ry="12" fill="#fbbf24" />
+            <circle cx="34" cy="38" r="6" fill="#fcd34d" stroke="#d97706" strokeWidth="1.5" />
+            <circle cx="50" cy="34" r="6" fill="#fcd34d" stroke="#d97706" strokeWidth="1.5" />
+            <circle cx="64" cy="38" r="6" fill="#fcd34d" stroke="#d97706" strokeWidth="1.5" />
+            <path d="M44 30 l2 -6 l2 6 l6 2 l-6 2 l-2 6 l-2 -6 l-6 -2 z" fill="#fff" opacity="0.9" />
+            {/* Kiste */}
+            <rect x="8" y="42" width="84" height="44" rx="6" fill="#b45309" stroke="#451a03" strokeWidth="3" />
+            <rect x="8" y="52" width="84" height="7" fill="#f59e0b" stroke="#451a03" strokeWidth="2" />
+            <rect x="22" y="42" width="8" height="44" fill="#f59e0b" stroke="#451a03" strokeWidth="2" />
+            <rect x="70" y="42" width="8" height="44" fill="#f59e0b" stroke="#451a03" strokeWidth="2" />
+            <rect x="43" y="56" width="14" height="16" rx="3" fill="#fcd34d" stroke="#451a03" strokeWidth="2" />
+            <circle cx="50" cy="63" r="2.5" fill="#451a03" />
+          </svg>
+        );
+
+        const CoinReward = ({ amount, compact = false, onCoin }) => {
+          const tier = COIN_TIERS.find((entry) => amount >= entry.min);
+          const dropCount = Math.min(amount, MAX_FALLING_COINS);
+          const [landed, setLanded] = useState(0);
+
+          useEffect(() => {
+            setLanded(0);
+            if (!dropCount) return undefined;
+            const timers = [];
+            for (let i = 0; i < dropCount; i += 1) {
+              timers.push(setTimeout(() => {
+                setLanded(i + 1);
+                onCoin?.();
+              }, 750 + i * 160));
+            }
+            return () => timers.forEach(clearTimeout);
+          }, [amount]);
+
+          if (!tier) {
+            return <p className="font-bold text-slate-500 py-2">Diesmal keine Münzen.</p>;
+          }
+
+          const shown = landed >= dropCount ? amount : Math.round((amount * landed) / dropCount);
+          const boxSize = compact ? 72 : 112;
+          const isDone = landed >= dropCount;
+          return (
+            <div className="flex flex-col items-center">
+              <div className="relative flex items-end justify-center" style={{ height: boxSize + (compact ? 50 : 80), width: '100%' }}>
+                {Array.from({ length: dropCount }, (_, i) => (
+                  <CoinIcon
+                    key={i}
+                    size={compact ? 20 : 28}
+                    className="absolute coin-drop"
+                    style={{
+                      top: 0,
+                      left: `calc(50% - ${compact ? 10 : 14}px + ${((i * 37) % 5 - 2) * (compact ? 6 : 10)}px)`,
+                      animationDelay: `${250 + i * 160}ms`,
+                      '--coin-fall': `${(compact ? 50 : 80) + boxSize * 0.35}px`
+                    }}
+                  />
+                ))}
+                {tier.key === 'pile' ? (
+                  <div className="flex flex-wrap-reverse justify-center gap-0.5" style={{ maxWidth: boxSize * 1.4 }}>
+                    {Array.from({ length: landed }, (_, i) => <CoinIcon key={i} size={compact ? 22 : 30} className="animate-pop-in" />)}
+                  </div>
+                ) : (
+                  <div key={landed} className={landed ? 'coin-bump' : ''}>
+                    <div className={isDone ? 'coin-glow' : ''}>
+                      {tier.key === 'sack'
+                        ? <span className="block leading-none" style={{ fontSize: boxSize * 0.9 }}>💰</span>
+                        : <TreasureChest size={boxSize} />}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <p className={`font-black text-amber-600 tabular-nums ${compact ? 'text-2xl' : 'text-4xl'} mt-1`}>+{shown} 🪙</p>
+              {!compact && <p className={`font-bold text-amber-800 transition-opacity duration-500 ${isDone ? 'opacity-100' : 'opacity-0'}`}>{tier.text}</p>}
+            </div>
+          );
+        };
 
         // Ausschnitt wählen: Bild verschieben (ziehen) und zoomen, der Kreis zeigt den späteren Avatar.
         const CircleCropper = ({ src, title, confirmLabel, outputSize, onConfirm, onCancel }) => {
@@ -767,12 +1025,27 @@
           const avatarPhotoUsedRef = useRef(false);
           const photoInputRef = useRef(null);
 
+          // Mal-Duell
+          const [duelSetup, setDuelSetup] = useState(null); // { ids: [a, b], levels: [la, lb] }
+          const [duel, setDuel] = useState(null); // { players, turns, turnIndex, starter }
+          const [duelPhase, setDuelPhase] = useState('countdown'); // countdown | drawing | checking | done
+          const [duelCountdown, setDuelCountdown] = useState(3);
+          const [duelElapsed, setDuelElapsed] = useState(0);
+          const [duelGuess, setDuelGuess] = useState(null); // { label, emoji, prob, isNothing, isWritten }
+          const [duelVoice, setDuelVoice] = useState(localStorage.getItem('malAtelierDuelVoice') !== 'off');
+          const [duelRewards, setDuelRewards] = useState(null); // [coinsA, coinsB]
+          const [duelLookCount, setDuelLookCount] = useState(0);
+          const [showDuelKeyInput, setShowDuelKeyInput] = useState(false); // bleibt sichtbar, während der Key getippt wird
+          const duelTurnRef = useRef(null);
+          const duelTickRef = useRef(null);
+
           const canvasRef = useRef(null);
           const canvasCssSizeRef = useRef({ width: 0, height: 0 });
           const drawingRef = useRef(false);
           const erasingRef = useRef(false);
           const lastPointRef = useRef(null);
           const undoStackRef = useRef([]);
+          const drawVersionRef = useRef(0); // zählt jede Änderung am Bild (für die Live-Erkennung im Duell)
 
           const profile = useMemo(() => profiles.find((p) => p.id === activeProfileId), [profiles, activeProfileId]);
           const currentTask = roundTasks[roundIndex] || null;
@@ -781,6 +1054,11 @@
           useEffect(() => {
             localStorage.setItem('malAtelierOpenRouterKey', openRouterApiKey);
           }, [openRouterApiKey]);
+
+          useEffect(() => {
+            localStorage.setItem('malAtelierDuelVoice', duelVoice ? 'on' : 'off');
+          }, [duelVoice]);
+
 
           useEffect(() => {
             const initAuth = async () => {
@@ -887,7 +1165,7 @@
           }, []);
 
           useEffect(() => {
-            if (screen !== 'game' && screen !== 'avatar') return;
+            if (screen !== 'game' && screen !== 'avatar' && screen !== 'duel_draw') return;
             resizeCanvasToDisplay(false);
           }, [screen, roundIndex, resizeCanvasToDisplay]);
 
@@ -907,7 +1185,7 @@
           };
 
           useEffect(() => {
-            if (screen !== 'game' && screen !== 'avatar') return;
+            if (screen !== 'game' && screen !== 'avatar' && screen !== 'duel_draw') return;
             const canvas = canvasRef.current;
             if (!canvas) return;
 
@@ -1040,6 +1318,7 @@
             const ctx = canvas.getContext('2d');
             const snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
             snapshot.photoUsed = avatarPhotoUsedRef.current;
+            drawVersionRef.current += 1;
             undoStackRef.current.push(snapshot);
             if (undoStackRef.current.length > UNDO_LIMIT) {
               undoStackRef.current.shift();
@@ -1147,6 +1426,7 @@
             const previousState = undoStackRef.current.pop();
             if (!previousState) return;
             ctx.putImageData(previousState, 0, 0);
+            drawVersionRef.current += 1;
             setCanUndo(undoStackRef.current.length > 0);
             setGeneratedImageUrl('');
             markAvatarPhotoUsed(Boolean(previousState.photoUsed));
@@ -1178,6 +1458,7 @@
             if (!drawingRef.current || !lastPointRef.current) return;
             event.preventDefault();
             const point = pointFromEvent(event);
+            drawVersionRef.current += 1;
             drawSegment(lastPointRef.current, point, erasingRef.current);
             lastPointRef.current = point;
           };
@@ -1616,6 +1897,387 @@
             }
           };
 
+          // --- MAL-DUELL ---
+          const duelCandidates = useMemo(() => [
+            ...profiles.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, avatarImage: p.avatarImage || '', isGuest: false })),
+            { id: 'gast-1', name: 'Gast 1', avatar: '🙂', avatarImage: '', isGuest: true },
+            { id: 'gast-2', name: 'Gast 2', avatar: '😎', avatarImage: '', isGuest: true }
+          ], [profiles]);
+
+          const openDuelSetup = () => {
+            initAudio(); playClick();
+            const savedLevels = readLocalJson('malAtelierDuelLevels', {});
+            const firstId = activeProfileId || duelCandidates[0].id;
+            const secondId = (duelCandidates.find((c) => c.id !== firstId) || duelCandidates[1]).id;
+            setShowDuelKeyInput(isApiKeyMissing);
+            setDuelSetup({
+              ids: [firstId, secondId],
+              levels: [savedLevels[firstId] || DUEL_LEVELS[0].key, savedLevels[secondId] || DUEL_LEVELS[0].key]
+            });
+            setErrorText('');
+            setScreen('duel_setup');
+          };
+
+          const setDuelSlot = (slot, changes) => {
+            setDuelSetup((prev) => {
+              const next = { ids: [...prev.ids], levels: [...prev.levels] };
+              if (changes.id) {
+                next.ids[slot] = changes.id;
+                next.levels[slot] = readLocalJson('malAtelierDuelLevels', {})[changes.id] || next.levels[slot];
+              }
+              if (changes.level) next.levels[slot] = changes.level;
+              return next;
+            });
+          };
+
+          // Gewinnt dasselbe Kind immer wieder, schlägt die App eine schwerere Stufe vor.
+          const getDuelHandicapTip = () => {
+            if (!duelSetup || duelSetup.ids[0] === duelSetup.ids[1]) return null;
+            const history = readLocalJson('malAtelierDuelStats', {})[duelPairKey(...duelSetup.ids)] || [];
+            const last = history.slice(-3);
+            if (last.length < 3 || !last.every((id) => id === last[0]) || last[0] === 'tie') return null;
+            const slot = duelSetup.ids.indexOf(last[0]);
+            if (slot < 0) return null;
+            const levelIdx = DUEL_LEVELS.findIndex((level) => level.key === duelSetup.levels[slot]);
+            if (levelIdx >= DUEL_LEVELS.length - 1) return null;
+            const player = duelCandidates.find((c) => c.id === last[0]);
+            return { slot, name: player?.name || '', nextLevel: DUEL_LEVELS[levelIdx + 1] };
+          };
+
+          const startDuel = (starter = 0) => {
+            if (!duelSetup) return;
+            initAudio(); playClick();
+            const players = duelSetup.ids.map((id, idx) => ({ ...duelCandidates.find((c) => c.id === id), level: duelSetup.levels[idx] }));
+            const savedLevels = readLocalJson('malAtelierDuelLevels', {});
+            players.forEach((p) => { savedLevels[p.id] = p.level; });
+            localStorage.setItem('malAtelierDuelLevels', JSON.stringify(savedLevels));
+
+            // Jedes Kind bekommt eigene Motive aus seiner Stufe, kein Motiv kommt doppelt.
+            const used = new Set();
+            const tasksByPlayer = players.map((p) => {
+              const picked = shuffle(getDuelPool(p.level).filter((task) => !used.has(task.key))).slice(0, DUEL_ROUNDS);
+              picked.forEach((task) => used.add(task.key));
+              return picked;
+            });
+
+            const turns = [];
+            for (let round = 0; round < DUEL_ROUNDS; round += 1) {
+              const first = (starter + round) % 2;
+              [first, 1 - first].forEach((playerIdx) => {
+                const task = tasksByPlayer[playerIdx][round];
+                turns.push({ round, playerIdx, task, options: buildDuelOptions(task), recognized: false, timeMs: null, image: '' });
+              });
+            }
+
+            setDuel({ players, turns, turnIndex: 0, starter });
+            setDuelRewards(null);
+            setErrorText('');
+            setScreen('duel_handoff');
+          };
+
+          const currentDuelTurn = duel ? duel.turns[duel.turnIndex] : null;
+          const currentDuelPlayer = currentDuelTurn ? duel.players[currentDuelTurn.playerIdx] : null;
+
+          const beginDuelTurn = () => {
+            if (!currentDuelTurn) return;
+            initAudio(); playClick();
+            undoStackRef.current = [];
+            setCanUndo(false);
+            setTool('brush');
+            setIsPaletteOpen(false);
+            setIsThicknessOpen(false);
+            drawVersionRef.current = 0;
+            duelTurnRef.current = {
+              phase: 'countdown',
+              task: currentDuelTurn.task,
+              options: currentDuelTurn.options,
+              start: 0,
+              sentVersion: 0,
+              nextLook: 1,      // Nummer des nächsten KI-Blicks (bei 3 s, 6 s, 9 s ...)
+              pending: 0,       // Anfragen, auf deren Antwort wir noch warten
+              lastAnswered: 0,  // jüngster beantworteter Blick (ältere Antworten überschreiben die Anzeige nicht)
+              lastSpoken: ''
+            };
+            setDuelPhase('countdown');
+            setDuelCountdown(3);
+            setDuelElapsed(0);
+            setDuelGuess(null);
+            setDuelLookCount(0);
+            setErrorText('');
+            setScreen('duel_draw');
+            if (duelVoice) speakGerman(`${currentDuelPlayer.name}, male ${currentDuelTurn.task.prompt}!`);
+          };
+
+          // Bild für die KI: auf das Gemalte zugeschnitten und vergrößert (wie bei Speed Sketch),
+          // damit auch kleine Zeichnungen in der Ecke gut zu erkennen sind. PNG hält Linien scharf.
+          const getModelSnapshot = () => {
+            const canvas = canvasRef.current;
+            if (!canvas) return '';
+            // Begrenzungsrahmen des Gemalten direkt aus den Pixeln (jeder 4. Pixel reicht).
+            const { width, height } = canvas;
+            const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+            const STEP = 4;
+            let minX = width; let minY = height; let maxX = -1; let maxY = -1;
+            for (let y = 0; y < height; y += STEP) {
+              for (let x = 0; x < width; x += STEP) {
+                const i = (y * width + x) * 4;
+                if (pixels[i] < 235 || pixels[i + 1] < 235 || pixels[i + 2] < 235) {
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                }
+              }
+            }
+            const SIZE = 384;
+            const out = document.createElement('canvas');
+            out.width = SIZE;
+            out.height = SIZE;
+            const ctx = out.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, SIZE, SIZE);
+            if (maxX < 0) {
+              // Nichts gefunden: lieber das ganze Blatt schicken als ein leeres Bild.
+              ctx.drawImage(canvas, 0, 0, width, height, 0, 0, SIZE, SIZE);
+              return out.toDataURL('image/png');
+            }
+            // Quadratischer Ausschnitt mit etwas Rand, aber nie kleiner als ein Viertel des Blatts.
+            const side = Math.max(maxX - minX, maxY - minY, width / 4) * 1.2;
+            const cx = (minX + maxX) / 2;
+            const cy = (minY + maxY) / 2;
+            ctx.drawImage(canvas, cx - side / 2, cy - side / 2, side, side, 0, 0, SIZE, SIZE);
+            return out.toDataURL('image/png');
+          };
+
+          const getCanvasJpeg = (size, quality) => {
+            const canvas = canvasRef.current;
+            if (!canvas) return '';
+            const out = document.createElement('canvas');
+            out.width = size;
+            out.height = size;
+            const ctx = out.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, size, size);
+            ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, size, size);
+            return out.toDataURL('image/jpeg', quality);
+          };
+
+          // Ein KI-Blick: eine "blinde" Auswahlfrage (das Ziel wird nie genannt, damit die KI nicht
+          // in die gewünschte Richtung gelenkt wird) und eine Ja/Nein-Frage gegen geschriebene Wörter.
+          const askDuelModel = async (dataUrl, options) => {
+            const criteria = {};
+            options.forEach((option) => { criteria[option.key] = option.label; });
+            const response = await fetch(DECISIONS_URL, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${openRouterApiKey.trim()}`,
+                'HTTP-Referer': window.location.href,
+                'X-Title': 'LernKumpel-Malatelier'
+              },
+              body: JSON.stringify({
+                model: DECISIONS_MODEL,
+                state: [
+                  'Momentaufnahme einer schnellen Kinderzeichnung (wie beim Spiel Montagsmaler):',
+                  { type: 'image_url', image_url: { url: dataUrl, detail: 'low' } }
+                ],
+                questions: {
+                  guess: {
+                    type: 'choice',
+                    instructions: 'Schau dir diese Kinderzeichnung genau an. Welches Motiv ist gemalt? Wähle "unfertig", wenn erst ein oder zwei Striche oder einfache Formen zu sehen sind, und "gekritzel" bei wildem Gekritzel.',
+                    criteria
+                  },
+                  written: {
+                    type: 'noul',
+                    instructions: 'Hat das Kind lesbare Buchstaben oder Wörter geschrieben, statt ein Bild zu malen?',
+                    criteria: {
+                      true_description: 'Enthält lesbare Buchstaben oder ein geschriebenes Wort',
+                      false_description: 'Reine Zeichnung ohne geschriebene Wörter'
+                    }
+                  }
+                }
+              })
+            });
+            if (!response.ok) {
+              const text = await response.text();
+              throw new Error(`KI-API Fehler (${response.status}): ${text.slice(0, 160)}`);
+            }
+            const result = await response.json();
+            const guess = result?.answers?.guess || {};
+            return {
+              choiceKey: guess.choice,
+              probs: guess.probabilities || {},
+              written: Number(result?.answers?.written?.noul) || 0
+            };
+          };
+
+          const finishDuelTurn = (recognized, timeMs) => {
+            const turnState = duelTurnRef.current;
+            if (!turnState || turnState.phase === 'done') return;
+            turnState.phase = 'done';
+            setDuelPhase('done');
+            const image = getCanvasJpeg(320, 0.75);
+            setDuel((prev) => {
+              if (!prev) return prev;
+              const turns = prev.turns.map((turn, idx) => (idx === prev.turnIndex ? { ...turn, recognized, timeMs: recognized ? timeMs : null, image } : turn));
+              return { ...prev, turns };
+            });
+            if (recognized) {
+              playSuccess();
+              setDuelElapsed(timeMs);
+              if (duelVoice) speakGerman(`Ich hab's! Du hast ${turnState.task.prompt} gemalt!`);
+            } else {
+              playError();
+              if (duelVoice) speakGerman('Oh, das habe ich leider nicht erkannt.');
+            }
+          };
+
+          // Gezählt wird der Zeitpunkt des Blicks (3 s, 6 s, ...), nicht wann die Antwort kam:
+          // so hängt nichts von der Internetgeschwindigkeit ab, und Gleichstand ist möglich.
+          const lookAtDuelDrawing = async (lookNumber) => {
+            const turnState = duelTurnRef.current;
+            if (!turnState) return;
+            const lookMs = lookNumber * DUEL_LOOK_SECONDS * 1000;
+            turnState.pending += 1;
+            turnState.sentVersion = drawVersionRef.current;
+            setDuelLookCount(lookNumber);
+            try {
+              const result = await askDuelModel(getModelSnapshot(), turnState.options);
+              if (duelTurnRef.current !== turnState || turnState.phase === 'done') return;
+              setErrorText('');
+
+              const isWritten = result.written >= DUEL_CHEAT_MIN_PROB;
+              const targetProb = Number(result.probs[turnState.task.key]) || 0;
+              if (!isWritten && result.choiceKey === turnState.task.key && targetProb >= DUEL_TARGET_MIN_PROB) {
+                finishDuelTurn(true, lookMs);
+                return;
+              }
+
+              if (lookNumber < turnState.lastAnswered) return;
+              turnState.lastAnswered = lookNumber;
+              const option = turnState.options.find((entry) => entry.key === result.choiceKey);
+              const isNothing = !option || NOTHING_KEYS.includes(option.key);
+              setDuelGuess({ label: option?.label || '', emoji: option?.emoji || '', prob: Number(result.probs[result.choiceKey]) || 0, isNothing, isWritten });
+              if (isWritten) {
+                if (duelVoice && turnState.lastSpoken !== 'geschrieben' && speakGerman('Nicht schreiben, malen!', false)) {
+                  turnState.lastSpoken = 'geschrieben';
+                }
+                return;
+              }
+              if (duelVoice && !isNothing && option.key !== turnState.lastSpoken && speakGerman(`Ich sehe ${option.label}.`, false)) {
+                turnState.lastSpoken = option.key;
+              }
+            } catch (err) {
+              console.error(err);
+              if (duelTurnRef.current === turnState) setErrorText(err.message || 'KI-Erkennung fehlgeschlagen.');
+            } finally {
+              turnState.pending -= 1;
+              if (turnState.phase === 'checking' && turnState.pending === 0) finishDuelTurn(false, 0);
+            }
+          };
+
+          // Läuft alle 100 ms: Uhr weiterdrehen, zum nächsten Blick-Zeitpunkt schauen (nur wenn neu gemalt wurde),
+          // nach Ablauf auf die letzten Antworten warten.
+          duelTickRef.current = () => {
+            const turnState = duelTurnRef.current;
+            if (!turnState || turnState.phase !== 'drawing') return;
+            const elapsed = performance.now() - turnState.start;
+            setDuelElapsed(elapsed);
+
+            if (elapsed >= turnState.nextLook * DUEL_LOOK_SECONDS * 1000) {
+              const lookNumber = turnState.nextLook;
+              turnState.nextLook += 1;
+              if (drawVersionRef.current > 0 && drawVersionRef.current !== turnState.sentVersion) lookAtDuelDrawing(lookNumber);
+            }
+
+            if (elapsed >= DUEL_TURN_SECONDS * 1000) {
+              turnState.phase = 'checking';
+              setDuelPhase('checking');
+              if (turnState.pending === 0) finishDuelTurn(false, 0);
+            }
+          };
+
+          useEffect(() => {
+            if (screen !== 'duel_draw' || duelPhase !== 'countdown') return;
+            if (duelCountdown <= 0) {
+              if (duelTurnRef.current) {
+                duelTurnRef.current.phase = 'drawing';
+                duelTurnRef.current.start = performance.now();
+              }
+              playTada();
+              setDuelPhase('drawing');
+              return;
+            }
+            playClick();
+            const timer = setTimeout(() => setDuelCountdown((prev) => prev - 1), 900);
+            return () => clearTimeout(timer);
+          }, [screen, duelPhase, duelCountdown]);
+
+          useEffect(() => {
+            if (screen !== 'duel_draw' || (duelPhase !== 'drawing' && duelPhase !== 'checking')) return;
+            const interval = setInterval(() => duelTickRef.current?.(), 100);
+            return () => clearInterval(interval);
+          }, [screen, duelPhase]);
+
+          // Verlässt jemand das Duell mitten im Zug, darf keine alte Antwort mehr nachwirken.
+          useEffect(() => {
+            if (screen === 'duel_draw') return;
+            if (duelTurnRef.current && duelTurnRef.current.phase !== 'done') duelTurnRef.current.phase = 'done';
+          }, [screen]);
+
+          const giveUpDuelTurn = () => {
+            playClick();
+            finishDuelTurn(false, 0);
+          };
+
+          const finishDuel = async (finalDuel) => {
+            const result = computeDuelResult(finalDuel);
+            const rewards = [0, 1].map((idx) => {
+              const bonus = result.winnerIdx === null ? DUEL_COINS_TIE : (result.winnerIdx === idx ? DUEL_COINS_WIN : 0);
+              return DUEL_COINS_PLAY + result.hits[idx] * DUEL_COINS_PER_HIT + bonus;
+            });
+            setDuelRewards(rewards);
+            setScreen('duel_result');
+            playTada();
+
+            const winner = result.winnerIdx === null ? null : finalDuel.players[result.winnerIdx];
+            if (duelVoice) speakGerman(winner ? `${winner.name} gewinnt das Mal-Duell!` : 'Unentschieden! Ihr seid beide super!');
+
+            const stats = readLocalJson('malAtelierDuelStats', {});
+            const pairKey = duelPairKey(finalDuel.players[0].id, finalDuel.players[1].id);
+            stats[pairKey] = [...(stats[pairKey] || []), winner ? winner.id : 'tie'].slice(-5);
+            localStorage.setItem('malAtelierDuelStats', JSON.stringify(stats));
+
+            try {
+              await Promise.all(finalDuel.players.map((player, idx) => (
+                player.isGuest || !rewards[idx]
+                  ? null
+                  : updateDoc(doc(db, DB_COLLECTIONS.profiles, player.id), { coins: increment(rewards[idx]) })
+              )));
+            } catch (err) {
+              console.error(err);
+              setErrorText('Die Münzen konnten nicht gespeichert werden.');
+            }
+          };
+
+          const nextDuelTurn = () => {
+            if (!duel) return;
+            playClick();
+            if (duel.turnIndex >= duel.turns.length - 1) {
+              finishDuel(duel);
+              return;
+            }
+            setDuel({ ...duel, turnIndex: duel.turnIndex + 1 });
+            setErrorText('');
+            setScreen('duel_handoff');
+          };
+
+          const leaveDuel = () => {
+            playClick();
+            try { window.speechSynthesis?.cancel(); } catch { /* egal */ }
+            setScreen('duel_setup');
+          };
+
           const finishGame = async (finalScore) => {
             const coins = Math.floor(finalScore / 10);
             setEarnedCoins(coins);
@@ -1892,6 +2554,20 @@
                       className="shrink-0 bg-fuchsia-500 hover:bg-fuchsia-600 text-white font-black px-4 py-3 rounded-xl shadow"
                     >
                       {profile?.avatarImage ? 'Neu malen' : 'Los!'}
+                    </button>
+                  </div>
+
+                  <div className="bg-gradient-to-r from-sky-50 to-rose-50 border-2 border-sky-200 rounded-2xl p-4 mb-6 flex items-center gap-4 text-left">
+                    <div className="text-5xl shrink-0" aria-hidden="true">⚔️</div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-black text-sky-900">Mal-Duell für 2</p>
+                      <p className="text-sm text-slate-600 font-medium">Abwechselnd malen, die KI rät live mit: Wer schneller erkannt wird, gewinnt die Runde. Jeder spielt auf seiner eigenen Stufe.</p>
+                    </div>
+                    <button
+                      onClick={openDuelSetup}
+                      className="shrink-0 bg-sky-500 hover:bg-sky-600 text-white font-black px-4 py-3 rounded-xl shadow"
+                    >
+                      Los!
                     </button>
                   </div>
 
@@ -2315,6 +2991,352 @@
             );
           }
 
+          const DUEL_COLORS = [
+            { solid: 'bg-sky-500', hover: 'hover:bg-sky-600', light: 'bg-sky-50', border: 'border-sky-300', text: 'text-sky-700', screen: 'bg-sky-100' },
+            { solid: 'bg-rose-500', hover: 'hover:bg-rose-600', light: 'bg-rose-50', border: 'border-rose-300', text: 'text-rose-700', screen: 'bg-rose-100' }
+          ];
+
+          const renderDuelScore = () => {
+            if (!duel) return null;
+            const result = computeDuelResult(duel);
+            return (
+              <div className="flex items-center justify-center gap-3">
+                {duel.players.map((player, idx) => (
+                  <React.Fragment key={player.id}>
+                    {idx === 1 && <span className="font-black text-slate-400 text-xl">:</span>}
+                    <div className={`flex items-center gap-2 bg-white rounded-full pl-1 pr-4 py-1 shadow border-2 ${DUEL_COLORS[idx].border}`}>
+                      <ProfileAvatar profile={player} size={32} />
+                      <span className="font-bold text-slate-700 max-w-[7rem] truncate">{player.name}</span>
+                      <span className={`font-black text-2xl ${DUEL_COLORS[idx].text}`}>{result.wins[idx]}</span>
+                    </div>
+                  </React.Fragment>
+                ))}
+              </div>
+            );
+          };
+
+          if (screen === 'duel_setup' && duelSetup) {
+            const tip = getDuelHandicapTip();
+            const samePlayer = duelSetup.ids[0] === duelSetup.ids[1];
+            return (
+              <div className="min-h-screen bg-sky-50 flex flex-col items-center justify-center p-4 pt-20 font-sans">
+                <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-3xl p-6 md:p-8 text-center border-4 border-sky-200 animate-pop-in">
+                  <div className="text-6xl mb-2 animate-float">⚔️</div>
+                  <h1 className="text-3xl md:text-4xl font-black text-slate-800 mb-2">Mal-<span className="text-sky-600">Duell</span></h1>
+                  <p className="text-slate-600 font-medium mb-5">
+                    {DUEL_ROUNDS} Runden, ihr malt abwechselnd. Die KI rät live mit - wer schneller erkannt wird, gewinnt die Runde.
+                    Max. {DUEL_TURN_SECONDS} Sekunden pro Bild.
+                  </p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 text-left">
+                    {[0, 1].map((slot) => (
+                      <div key={slot} className={`rounded-2xl border-2 p-4 ${DUEL_COLORS[slot].light} ${DUEL_COLORS[slot].border}`}>
+                        <p className={`font-black mb-3 ${DUEL_COLORS[slot].text}`}>Spieler {slot + 1}</p>
+                        <div className="flex flex-wrap gap-2 mb-4">
+                          {duelCandidates.map((candidate) => {
+                            const isSelected = duelSetup.ids[slot] === candidate.id;
+                            const isTaken = duelSetup.ids[1 - slot] === candidate.id;
+                            return (
+                              <button
+                                key={candidate.id}
+                                onClick={() => { playClick(); setDuelSlot(slot, { id: candidate.id }); }}
+                                disabled={isTaken}
+                                className={`flex flex-col items-center gap-1 rounded-xl border-2 p-2 w-20 transition ${isSelected ? `${DUEL_COLORS[slot].solid} text-white border-transparent shadow` : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'} disabled:opacity-30`}
+                              >
+                                <ProfileAvatar profile={candidate} size={36} />
+                                <span className="text-xs font-bold truncate w-full text-center">{candidate.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="text-sm font-bold text-slate-600 mb-2">Stufe</p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {DUEL_LEVELS.map((level) => (
+                            <button
+                              key={level.key}
+                              onClick={() => { playClick(); setDuelSlot(slot, { level: level.key }); }}
+                              className={`rounded-xl border-2 px-2 py-2 font-black text-sm transition ${duelSetup.levels[slot] === level.key ? `${DUEL_COLORS[slot].solid} text-white border-transparent` : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'}`}
+                            >
+                              <span aria-hidden="true">{level.symbol}</span> {level.label}
+                              <span className={`block text-[10px] font-semibold leading-tight mt-0.5 ${duelSetup.levels[slot] === level.key ? 'text-white/80' : 'text-slate-400'}`}>{level.hint}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {tip && (
+                    <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 mb-4 flex flex-col sm:flex-row items-center gap-3 text-left">
+                      <span className="text-3xl" aria-hidden="true">💡</span>
+                      <p className="flex-1 text-sm font-semibold text-amber-900">
+                        {tip.name} hat die letzten 3 Duelle gewonnen. Wie wäre es mit Stufe {tip.nextLevel.symbol} {tip.nextLevel.label}, damit es spannend bleibt?
+                      </p>
+                      <button
+                        onClick={() => { playClick(); setDuelSlot(tip.slot, { level: tip.nextLevel.key }); }}
+                        className="shrink-0 bg-amber-400 hover:bg-amber-500 text-amber-950 font-black px-3 py-2 rounded-xl"
+                      >
+                        Ja, schwerer!
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-center gap-4 mb-4 text-sm font-bold text-slate-600">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={duelVoice} onChange={(event) => setDuelVoice(event.target.checked)} className="w-5 h-5 accent-sky-500" />
+                      🔊 KI spricht mit
+                    </label>
+                  </div>
+
+                  {(showDuelKeyInput || isApiKeyMissing) && (
+                    <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-3 mb-4 text-left">
+                      <p className="text-sm font-bold text-red-700 mb-2">Für das Duell braucht die KI den OpenRouter API-Key:</p>
+                      <input
+                        type="password"
+                        value={openRouterApiKey}
+                        onChange={(event) => setOpenRouterApiKey(event.target.value)}
+                        placeholder="OpenRouter API-Key"
+                        className="w-full bg-white border-2 border-red-300 rounded-xl px-3 py-2 text-sm font-semibold"
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => startDuel(0)}
+                    disabled={samePlayer || isApiKeyMissing}
+                    className="w-full bg-green-500 hover:bg-green-600 disabled:bg-slate-300 text-white font-black text-2xl py-4 rounded-2xl"
+                  >
+                    Duell starten!
+                  </button>
+                  <button onClick={() => { playClick(); setScreen(profile ? 'start' : 'profile_select'); }} className="mt-4 text-slate-500 font-bold hover:text-slate-700 underline">
+                    Zurück
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          if (screen === 'duel_handoff' && duel && currentDuelTurn) {
+            const colors = DUEL_COLORS[currentDuelTurn.playerIdx];
+            const level = getDuelLevel(currentDuelPlayer.level);
+            return (
+              <div className={`min-h-screen ${colors.screen} flex flex-col items-center justify-center p-4 pt-20 font-sans`}>
+                <div className="mb-6">{renderDuelScore()}</div>
+                <div className={`bg-white rounded-[2rem] shadow-2xl w-full max-w-md p-8 text-center border-4 ${colors.border} animate-pop-in`}>
+                  <p className="font-bold text-slate-500 mb-4">Runde {currentDuelTurn.round + 1} von {DUEL_ROUNDS}</p>
+                  <div className="flex justify-center mb-3 animate-float">
+                    <ProfileAvatar profile={currentDuelPlayer} size={112} className="shadow-lg" />
+                  </div>
+                  <h1 className="text-4xl font-black text-slate-800 mb-1">{currentDuelPlayer.name} ist dran!</h1>
+                  <p className="text-slate-500 font-semibold mb-6">{level.symbol} Stufe {level.label} · Das Motiv siehst du gleich.</p>
+                  <button
+                    onClick={beginDuelTurn}
+                    className={`w-full ${colors.solid} ${colors.hover} text-white font-black text-3xl py-5 rounded-2xl shadow-lg`}
+                  >
+                    Bereit? Los!
+                  </button>
+                  <button onClick={leaveDuel} className="mt-4 text-slate-500 font-bold hover:text-slate-700 underline">
+                    Duell abbrechen
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          if (screen === 'duel_draw' && duel && currentDuelTurn) {
+            const colors = DUEL_COLORS[currentDuelTurn.playerIdx];
+            const task = currentDuelTurn.task;
+            const limitMs = DUEL_TURN_SECONDS * 1000;
+            const remainingMs = Math.max(0, limitMs - duelElapsed);
+            const isLastTurn = duel.turnIndex >= duel.turns.length - 1;
+            const nextPlayer = isLastTurn ? null : duel.players[duel.turns[duel.turnIndex + 1].playerIdx];
+            return (
+              <div className={`min-h-screen ${colors.screen} flex flex-col items-center p-3 pt-16 font-sans`}>
+                <div className="w-full max-w-2xl">
+                  <div className="flex items-center justify-between gap-2 mb-2 pl-12">
+                    <div className={`flex items-center gap-2 bg-white rounded-full pl-1 pr-3 py-1 shadow border-2 ${colors.border}`}>
+                      <ProfileAvatar profile={currentDuelPlayer} size={30} />
+                      <span className="font-bold text-slate-700 truncate max-w-[8rem]">{currentDuelPlayer.name}</span>
+                    </div>
+                    <span className="font-bold text-slate-500 text-sm">Runde {currentDuelTurn.round + 1}/{DUEL_ROUNDS}</span>
+                    <span className={`font-black text-2xl tabular-nums ${remainingMs < 10000 && duelPhase === 'drawing' ? 'text-red-600' : 'text-slate-800'}`}>
+                      ⏱️ {Math.ceil(remainingMs / 1000)}
+                    </span>
+                  </div>
+
+                  <div className="bg-white rounded-2xl shadow px-4 py-3 mb-2 text-center">
+                    <p className="text-2xl md:text-3xl font-black text-slate-800 leading-tight">
+                      {task.emoji} Male {task.prompt}
+                    </p>
+                    <div className="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden">
+                      <div className={`h-full ${colors.solid} transition-all duration-100`} style={{ width: `${(remainingMs / limitMs) * 100}%` }} />
+                    </div>
+                  </div>
+
+                  <div className="relative mx-auto aspect-square w-full" style={{ maxWidth: 'min(100%, calc(100vh - 340px))', minWidth: 240 }}>
+                    <canvas
+                      ref={canvasRef}
+                      onPointerDown={(e) => { setIsPaletteOpen(false); setIsThicknessOpen(false); onPointerDown(e); }}
+                      onPointerMove={onPointerMove}
+                      onPointerUp={onPointerUp}
+                      onPointerLeave={onPointerUp}
+                      onPointerCancel={onPointerUp}
+                      className={`w-full h-full bg-white rounded-2xl touch-none border-4 ${colors.border}`}
+                      style={{ cursor: tool === 'fill' ? 'crosshair' : 'default' }}
+                    />
+
+                    {duelPhase === 'countdown' && (
+                      <div className="absolute inset-0 rounded-2xl bg-white/85 flex flex-col items-center justify-center text-center p-4">
+                        <p className="text-6xl mb-2">{task.emoji}</p>
+                        <p key={duelCountdown} className="text-8xl font-black text-slate-800 animate-pop-in">{duelCountdown > 0 ? duelCountdown : 'Los!'}</p>
+                      </div>
+                    )}
+
+                    {duelPhase === 'checking' && (
+                      <div className="absolute inset-0 rounded-2xl bg-white/60 flex items-center justify-center">
+                        <p className="bg-white rounded-2xl shadow-lg px-5 py-3 font-black text-xl text-slate-700">⏰ Zeit um - die KI schaut ein letztes Mal...</p>
+                      </div>
+                    )}
+
+                    {duelPhase === 'done' && (
+                      <div className="absolute inset-0 rounded-2xl bg-white/40 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-3xl shadow-2xl border-4 border-white p-6 text-center animate-score-reveal max-w-sm w-full">
+                          {currentDuelTurn.recognized ? (
+                            <>
+                              <p className="text-6xl mb-1">🎉</p>
+                              <p className="text-2xl font-black text-green-700">Erkannt nach</p>
+                              <p className="text-5xl font-black text-slate-800 my-2 tabular-nums">{formatSeconds(currentDuelTurn.timeMs)}</p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="text-6xl mb-1">🙈</p>
+                              <p className="text-2xl font-black text-slate-700">Nicht erkannt</p>
+                              <p className="text-sm font-semibold text-slate-500 my-2">Du solltest {task.emoji} {task.prompt} malen.</p>
+                            </>
+                          )}
+                          <button
+                            onClick={nextDuelTurn}
+                            className={`w-full mt-3 ${isLastTurn ? 'bg-green-500 hover:bg-green-600' : `${DUEL_COLORS[duel.turns[duel.turnIndex + 1].playerIdx].solid} ${DUEL_COLORS[duel.turns[duel.turnIndex + 1].playerIdx].hover}`} text-white font-black text-xl py-3 rounded-2xl shadow`}
+                          >
+                            {isLastTurn ? '🏆 Zum Ergebnis' : `Weiter: ${nextPlayer.name} ist dran`}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-h-[3.5rem] flex items-center justify-center my-2">
+                    {duelPhase === 'drawing' && (
+                      <div className="bg-white rounded-full shadow px-4 py-2 flex items-center gap-2 max-w-full">
+                        <span key={duelLookCount} className="text-2xl inline-block animate-pop-in" aria-hidden="true" title="Die KI schaut alle paar Sekunden hin">{duelLookCount ? '👀' : '🤖'}</span>
+                        {!duelGuess ? (
+                          <span className="font-bold text-slate-500">Fang an zu malen, ich schaue alle {DUEL_LOOK_SECONDS} Sekunden hin!</span>
+                        ) : duelGuess.isWritten ? (
+                          <span className="font-bold text-red-600">✏️ Nicht schreiben - malen!</span>
+                        ) : duelGuess.isNothing ? (
+                          <span className="font-bold text-slate-500">Ich sehe ... noch nichts.</span>
+                        ) : (
+                          <span key={duelGuess.label} className="font-bold text-slate-700 truncate animate-pop-in">
+                            Ich sehe ... {duelGuess.emoji} {duelGuess.label}{duelGuess.prob < 0.5 ? '?' : '!'}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {errorText && <p className="text-red-600 font-semibold text-sm text-center mb-2">{errorText}</p>}
+
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    {renderDrawToolbar()}
+                    {duelPhase === 'drawing' && (
+                      <button onClick={giveUpDuelTurn} className="bg-white/80 hover:bg-white text-slate-600 font-bold py-3 px-4 rounded-2xl shadow border-2 border-slate-200" title="Aufgeben">
+                        🏳️ Aufgeben
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          if (screen === 'duel_result' && duel) {
+            const result = computeDuelResult(duel);
+            const winner = result.winnerIdx === null ? null : duel.players[result.winnerIdx];
+            return (
+              <div className="min-h-screen bg-yellow-50 flex flex-col items-center justify-center p-4 pt-20 font-sans">
+                <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-3xl p-6 md:p-8 text-center border-4 border-yellow-300 animate-pop-in">
+                  {winner ? (
+                    <>
+                      <div className="flex justify-center mb-2 animate-float"><ProfileAvatar profile={winner} size={96} /></div>
+                      <h1 className="text-4xl font-black text-slate-800 mb-1">🏆 {winner.name} gewinnt!</h1>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-7xl mb-2 animate-float">🤝</div>
+                      <h1 className="text-4xl font-black text-slate-800 mb-1">Unentschieden!</h1>
+                    </>
+                  )}
+                  <div className="my-4">{renderDuelScore()}</div>
+
+                  <div className="space-y-3 mb-5">
+                    {result.rounds.map(({ round, entries, winnerIdx }) => (
+                      <div key={round} className="bg-slate-50 rounded-2xl p-3 border-2 border-slate-100 max-w-md mx-auto">
+                        <p className="font-bold text-slate-500 text-sm mb-2">
+                          Runde {round + 1}
+                          {winnerIdx === null && entries.every((turn) => turn?.recognized) && <span className="ml-2 text-amber-600">🤝 Gleichstand!</span>}
+                        </p>
+                        <div className="grid grid-cols-2 gap-3">
+                          {entries.map((turn, idx) => (
+                            <div key={idx} className={`rounded-xl p-2 border-2 ${winnerIdx === idx ? 'border-yellow-400 bg-yellow-50' : `${DUEL_COLORS[idx].border} bg-white`}`}>
+                              {turn?.image
+                                ? <img src={turn.image} alt={turn.task.prompt} className="w-full aspect-square object-cover rounded-lg border border-slate-200 bg-white" />
+                                : <div className="w-full aspect-square rounded-lg bg-slate-100" />}
+                              <p className="text-xs font-bold text-slate-600 mt-1 leading-tight">{turn?.task.emoji} {turn?.task.prompt}</p>
+                              <p className={`font-black text-lg ${turn?.recognized ? 'text-slate-800' : 'text-slate-400'}`}>
+                                {winnerIdx === idx && '🥇 '}{turn?.recognized ? formatSeconds(turn.timeMs) : 'nicht erkannt'}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {duelRewards && (
+                    <div className="grid grid-cols-2 gap-3 mb-5">
+                      {duel.players.map((player, idx) => (
+                        <div key={player.id} className="bg-amber-50 rounded-2xl p-3 border border-amber-200">
+                          <p className="font-bold text-slate-600 text-sm truncate">{player.name}</p>
+                          {player.isGuest
+                            ? <p className="font-bold text-slate-400 py-6">Gäste sammeln keine Münzen</p>
+                            : <CoinReward amount={duelRewards[idx]} compact onCoin={idx === duel.players.findIndex((p) => !p.isGuest) ? playCoin : undefined} />}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {errorText && <p className="text-red-500 font-semibold text-sm mb-3">{errorText}</p>}
+
+                  <button
+                    onClick={() => startDuel(1 - duel.starter)}
+                    className="w-full bg-green-500 hover:bg-green-600 text-white font-black text-2xl py-4 rounded-2xl mb-3"
+                  >
+                    🔁 Revanche!
+                  </button>
+                  <button
+                    onClick={() => { playClick(); setScreen('duel_setup'); }}
+                    className="w-full bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold py-3 rounded-2xl mb-3"
+                  >
+                    Spieler oder Stufen ändern
+                  </button>
+                  <button onClick={() => { playClick(); setScreen(profile ? 'start' : 'profile_select'); }} className="text-slate-500 font-bold hover:text-slate-700 underline">
+                    Zurück zum Mal-Atelier
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
           if (screen === 'result') {
             return (
               <div className="min-h-screen bg-yellow-50 relative flex flex-col items-center justify-center p-4 pt-20 font-sans">
@@ -2330,9 +3352,9 @@
                     <p className="text-5xl font-black text-yellow-600 mt-1">{score}</p>
                   </div>
 
-                  <div className="bg-indigo-50 rounded-2xl p-4 mb-6 border border-indigo-100">
+                  <div className="bg-amber-50 rounded-2xl p-4 mb-6 border border-amber-200">
                     <p className="text-slate-700 font-bold">Münzen aus dieser Runde</p>
-                    <p className="text-3xl font-black text-indigo-600 mt-1">+{earnedCoins} 🪙</p>
+                    <CoinReward amount={earnedCoins} onCoin={playCoin} />
                   </div>
 
                   <button
