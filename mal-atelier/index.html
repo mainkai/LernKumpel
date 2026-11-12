@@ -513,9 +513,9 @@
         const DUEL_ROUNDS = 3;
         const DUEL_TURN_SECONDS = 60;
         // Erkannt = das Ziel ist die Top-Antwort UND hat mindestens diese Wahrscheinlichkeit.
-        // Bei ~90 Antwortmöglichkeiten verteilt sich die Wahrscheinlichkeit stark; 0,4 war im Test zu streng.
-        // Die Konsole zeigt bei jedem Blick die Top 3, falls hier nachjustiert werden muss.
-        const DUEL_TARGET_MIN_PROB = 0.25;
+        // Liegt das Ziel vorn, aber darunter, sagt die KI "Vielleicht sehe ich ..., aber ich bin mir noch nicht sicher".
+        // Im Test war 0,4 eher zu leicht; die Top 3 stehen im Spiel und in der Konsole, falls nachjustiert werden muss.
+        const DUEL_TARGET_MIN_PROB = 0.5;
         const DUEL_CHEAT_MIN_PROB = 0.6; // geschriebene Wörter statt Bild zählen nicht
         const DUEL_COINS_PLAY = 3;     // fürs Mitmachen, damit auch Verlierer etwas bekommen
         const DUEL_COINS_PER_HIT = 5;
@@ -526,8 +526,8 @@
         const DECISIONS_MODEL = 'google/gemini-decision-1';
         // Null-Optionen: ohne sie müsste die KI bei einem einzelnen Strich irgendein Motiv wählen (Zufallstreffer).
         const NOTHING_OPTIONS = [
-          { key: 'unfertig', label: 'erst ein, zwei Striche oder einfache Formen, noch unfertig', emoji: '' },
-          { key: 'gekritzel', label: 'wildes Gekritzel oder ein unerkennbarer Klecks', emoji: '' }
+          { key: 'unfertig', label: 'erst ein, zwei Striche oder einfache Formen, noch unfertig', short: 'noch unfertig', emoji: '✏️' },
+          { key: 'gekritzel', label: 'wildes Gekritzel oder ein unerkennbarer Klecks', short: 'Gekritzel', emoji: '🌀' }
         ];
         const NOTHING_KEYS = NOTHING_OPTIONS.map((option) => option.key);
         // Motive, die man nicht "erkennen" kann (persönlich, abstrakt, Farb-/Formregeln), fallen raus.
@@ -764,10 +764,27 @@
           const tier = COIN_TIERS.find((entry) => amount >= entry.min);
           const dropCount = Math.min(amount, MAX_FALLING_COINS);
           const [landed, setLanded] = useState(0);
+          const [isVisible, setIsVisible] = useState(false);
+          const rootRef = useRef(null);
+
+          // Erst loslegen, wenn der Behälter wirklich zu sehen ist - sonst läuft die Animation
+          // ab, während er noch unterhalb des Bildschirms liegt.
+          useEffect(() => {
+            const node = rootRef.current;
+            if (!node || !window.IntersectionObserver) { setIsVisible(true); return undefined; }
+            const observer = new IntersectionObserver((entries) => {
+              if (entries.some((entry) => entry.isIntersecting)) {
+                setIsVisible(true);
+                observer.disconnect();
+              }
+            }, { threshold: 0.6 });
+            observer.observe(node);
+            return () => observer.disconnect();
+          }, []);
 
           useEffect(() => {
             setLanded(0);
-            if (!dropCount) return undefined;
+            if (!dropCount || !isVisible) return undefined;
             const timers = [];
             for (let i = 0; i < dropCount; i += 1) {
               timers.push(setTimeout(() => {
@@ -776,7 +793,7 @@
               }, 750 + i * 160));
             }
             return () => timers.forEach(clearTimeout);
-          }, [amount]);
+          }, [amount, isVisible]);
 
           if (!tier) {
             return <p className="font-bold text-slate-500 py-2">Diesmal keine Münzen.</p>;
@@ -786,9 +803,9 @@
           const boxSize = compact ? 72 : 112;
           const isDone = landed >= dropCount;
           return (
-            <div className="flex flex-col items-center">
+            <div ref={rootRef} className="flex flex-col items-center">
               <div className="relative flex items-end justify-center" style={{ height: boxSize + (compact ? 50 : 80), width: '100%' }}>
-                {Array.from({ length: dropCount }, (_, i) => (
+                {isVisible && Array.from({ length: dropCount }, (_, i) => (
                   <CoinIcon
                     key={i}
                     size={compact ? 20 : 28}
@@ -1033,7 +1050,7 @@
           const [duelPhase, setDuelPhase] = useState('countdown'); // countdown | drawing | checking | done
           const [duelCountdown, setDuelCountdown] = useState(3);
           const [duelElapsed, setDuelElapsed] = useState(0);
-          const [duelGuess, setDuelGuess] = useState(null); // { label, emoji, prob, isNothing, isWritten, isAlmost }
+          const [duelGuess, setDuelGuess] = useState(null); // { label, emoji, prob, isNothing, isWritten, isAlmost, top }
           const [duelVoice, setDuelVoice] = useState(localStorage.getItem('malAtelierDuelVoice') !== 'off');
           const [duelRewards, setDuelRewards] = useState(null); // [coinsA, coinsB]
           const [duelLookCount, setDuelLookCount] = useState(0);
@@ -2164,14 +2181,21 @@
               const isNothing = !option || NOTHING_KEYS.includes(option.key);
               // Das gesuchte Motiv liegt vorn, aber noch unter der Schwelle: "Fast!" statt eines scheinbar fertigen "Ich sehe ...".
               const isAlmost = !isWritten && option?.key === turnState.task.key;
-              setDuelGuess({ label: option?.label || '', emoji: option?.emoji || '', prob: Number(result.probs[result.choiceKey]) || 0, isNothing, isWritten, isAlmost });
+              // Die drei wahrscheinlichsten Antworten, für die Anzeige unter der Zeichenfläche.
+              const top = Object.entries(result.probs).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key, prob]) => {
+                const entry = turnState.options.find((candidate) => candidate.key === key);
+                return { key, label: entry?.short || entry?.label || key, emoji: entry?.emoji || '', prob };
+              });
+              setDuelGuess({ label: option?.label || '', emoji: option?.emoji || '', prob: Number(result.probs[result.choiceKey]) || 0, isNothing, isWritten, isAlmost, top });
               if (isWritten) {
                 if (duelVoice && turnState.lastSpoken !== 'geschrieben' && speakGerman('Nicht schreiben, malen!', false)) {
                   turnState.lastSpoken = 'geschrieben';
                 }
                 return;
               }
-              const sentence = isAlmost ? `Fast! Ich glaube, ich sehe ${option.label}.` : `Ich sehe ${option.label}.`;
+              const sentence = isAlmost
+                ? `Vielleicht sehe ich ${option.label}, aber ich bin mir noch nicht ganz sicher.`
+                : `Ich sehe ${option.label}.`;
               if (duelVoice && !isNothing && option.key !== turnState.lastSpoken && speakGerman(sentence, false)) {
                 turnState.lastSpoken = option.key;
               }
@@ -3181,7 +3205,7 @@
                     </div>
                   </div>
 
-                  <div className="relative mx-auto aspect-square w-full" style={{ maxWidth: 'min(100%, calc(100vh - 340px))', minWidth: 240 }}>
+                  <div className="relative mx-auto aspect-square w-full" style={{ maxWidth: 'min(100%, calc(100vh - 380px))', minWidth: 240 }}>
                     <canvas
                       ref={canvasRef}
                       onPointerDown={(e) => { setIsPaletteOpen(false); setIsThicknessOpen(false); onPointerDown(e); }}
@@ -3233,26 +3257,52 @@
                     )}
                   </div>
 
-                  <div className="min-h-[3.5rem] flex items-center justify-center my-2">
+                  <div className="min-h-[5.5rem] flex flex-col items-center justify-start gap-1.5 my-2">
                     {duelPhase === 'drawing' && (
-                      <div className="bg-white rounded-full shadow px-4 py-2 flex items-center gap-2 max-w-full">
-                        <span key={duelLookCount} className="text-2xl inline-block animate-pop-in" aria-hidden="true" title="Die KI schaut alle paar Sekunden hin">{duelLookCount ? '👀' : '🤖'}</span>
-                        {!duelGuess ? (
-                          <span className="font-bold text-slate-500">Fang an zu malen, ich schaue alle {DUEL_LOOK_SECONDS} Sekunden hin!</span>
-                        ) : duelGuess.isWritten ? (
-                          <span className="font-bold text-red-600">✏️ Nicht schreiben - malen!</span>
-                        ) : duelGuess.isNothing ? (
-                          <span className="font-bold text-slate-500">Ich sehe ... noch nichts.</span>
-                        ) : duelGuess.isAlmost ? (
-                          <span key={`fast-${duelGuess.label}`} className="font-bold text-amber-600 truncate animate-pop-in">
-                            Fast! Ich glaube, ich sehe ... {duelGuess.emoji} {duelGuess.label} - mal weiter!
-                          </span>
-                        ) : (
-                          <span key={duelGuess.label} className="font-bold text-slate-700 truncate animate-pop-in">
-                            Ich sehe ... {duelGuess.emoji} {duelGuess.label}{duelGuess.prob < 0.5 ? '?' : '!'}
-                          </span>
+                      <>
+                        <div className="bg-white rounded-2xl shadow px-4 py-2 flex items-center gap-2 max-w-full">
+                          <span key={duelLookCount} className="text-2xl inline-block animate-pop-in shrink-0" aria-hidden="true" title="Die KI schaut alle paar Sekunden hin">{duelLookCount ? '👀' : '🤖'}</span>
+                          {!duelGuess ? (
+                            <span className="font-bold text-slate-500">Fang an zu malen, ich schaue alle {DUEL_LOOK_SECONDS} Sekunden hin!</span>
+                          ) : duelGuess.isWritten ? (
+                            <span className="font-bold text-red-600">✏️ Nicht schreiben - malen!</span>
+                          ) : duelGuess.isNothing ? (
+                            <span className="font-bold text-slate-500">Ich sehe ... noch nichts.</span>
+                          ) : duelGuess.isAlmost ? (
+                            <span key={`fast-${duelGuess.label}`} className="font-bold text-amber-700 leading-tight animate-pop-in">
+                              Vielleicht sehe ich {duelGuess.emoji} {duelGuess.label}, aber ich bin mir noch nicht ganz sicher ...
+                            </span>
+                          ) : (
+                            <span key={duelGuess.label} className="font-bold text-slate-700 leading-tight animate-pop-in">
+                              Ich sehe ... {duelGuess.emoji} {duelGuess.label}{duelGuess.prob < 0.5 ? '?' : '!'}
+                            </span>
+                          )}
+                        </div>
+                        {duelGuess?.top?.length > 0 && !duelGuess.isWritten && (
+                          <div className="flex flex-wrap justify-center gap-1.5 max-w-full" aria-label="Die drei wahrscheinlichsten Antworten der KI">
+                            {duelGuess.top.map((entry) => {
+                              const isTarget = entry.key === currentDuelTurn.task.key;
+                              return (
+                                <span
+                                  key={entry.key}
+                                  className={`relative overflow-hidden rounded-full border text-sm font-bold px-3 py-1 max-w-[14rem] ${isTarget ? 'border-amber-300 text-amber-900' : 'border-slate-200 text-slate-600'} bg-white/80`}
+                                >
+                                  <span
+                                    className={`absolute inset-y-0 left-0 ${isTarget ? 'bg-amber-200' : 'bg-slate-200'} transition-all duration-500`}
+                                    style={{ width: `${Math.round(entry.prob * 100)}%` }}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="relative flex items-center gap-1 min-w-0">
+                                    <span className="shrink-0">{entry.emoji}</span>
+                                    <span className="truncate">{entry.label}</span>
+                                    <span className="shrink-0 tabular-nums opacity-70">{Math.round(entry.prob * 100)} %</span>
+                                  </span>
+                                </span>
+                              );
+                            })}
+                          </div>
                         )}
-                      </div>
+                      </>
                     )}
                   </div>
 
@@ -3290,6 +3340,19 @@
                   )}
                   <div className="my-4">{renderDuelScore()}</div>
 
+                  {duelRewards && (
+                    <div className="grid grid-cols-2 gap-3 mb-5">
+                      {duel.players.map((player, idx) => (
+                        <div key={player.id} className="bg-amber-50 rounded-2xl p-3 border border-amber-200">
+                          <p className="font-bold text-slate-600 text-sm truncate">{player.name}</p>
+                          {player.isGuest
+                            ? <p className="font-bold text-slate-400 py-6">Gäste sammeln keine Münzen</p>
+                            : <CoinReward amount={duelRewards[idx]} compact onCoin={idx === duel.players.findIndex((p) => !p.isGuest) ? playCoin : undefined} />}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="space-y-3 mb-5">
                     {result.rounds.map(({ round, entries, winnerIdx }) => (
                       <div key={round} className="bg-slate-50 rounded-2xl p-3 border-2 border-slate-100 max-w-md mx-auto">
@@ -3314,18 +3377,6 @@
                     ))}
                   </div>
 
-                  {duelRewards && (
-                    <div className="grid grid-cols-2 gap-3 mb-5">
-                      {duel.players.map((player, idx) => (
-                        <div key={player.id} className="bg-amber-50 rounded-2xl p-3 border border-amber-200">
-                          <p className="font-bold text-slate-600 text-sm truncate">{player.name}</p>
-                          {player.isGuest
-                            ? <p className="font-bold text-slate-400 py-6">Gäste sammeln keine Münzen</p>
-                            : <CoinReward amount={duelRewards[idx]} compact onCoin={idx === duel.players.findIndex((p) => !p.isGuest) ? playCoin : undefined} />}
-                        </div>
-                      ))}
-                    </div>
-                  )}
 
                   {errorText && <p className="text-red-500 font-semibold text-sm mb-3">{errorText}</p>}
 
