@@ -299,12 +299,27 @@
       end: function () { tone(523, 0, 0.15, 'triangle', 0.15); tone(659, 0.15, 0.15, 'triangle', 0.15); tone(784, 0.3, 0.15, 'triangle', 0.15); tone(1047, 0.45, 0.35, 'triangle', 0.15); }
     };
 
+    // Gibt es mehrere deutsche Stimmen, gewinnt die beste: Google/Microsoft/"Natural" vor MBROLA
+    // vor der schlichten espeak-Stimme "German" vor Varianten wie "German+klatt4" (Firefox unter Linux).
+    // Gleiche Auswahl wie im Mal-Atelier.
     var germanVoice = null;
+    function rateGermanVoice(voice) {
+      if (!/^de/i.test(voice.lang)) return -1;
+      var score = 0;
+      if (/google|microsoft|natural|neural|online|premium|enhanced/i.test(voice.name)) score += 4;
+      if (/mbrola/i.test(voice.name)) score += 2;
+      if (voice.name.indexOf('+') < 0) score += 1;
+      if (/^de[-_]DE$/i.test(voice.lang)) score += 1;
+      return score;
+    }
     function findVoice() {
       if (!window.speechSynthesis) return;
       var voices = window.speechSynthesis.getVoices() || [];
+      var best = -1;
+      germanVoice = null;
       for (var i = 0; i < voices.length; i++) {
-        if (/^de/i.test(voices[i].lang)) { germanVoice = voices[i]; return; }
+        var score = rateGermanVoice(voices[i]);
+        if (score > best) { best = score; germanVoice = voices[i]; }
       }
     }
     if (window.speechSynthesis) {
