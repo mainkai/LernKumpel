@@ -513,7 +513,9 @@
         const DUEL_ROUNDS = 3;
         const DUEL_TURN_SECONDS = 60;
         // Erkannt = das Ziel ist die Top-Antwort UND hat mindestens diese Wahrscheinlichkeit.
-        const DUEL_TARGET_MIN_PROB = 0.4;
+        // Bei ~90 Antwortmöglichkeiten verteilt sich die Wahrscheinlichkeit stark; 0,4 war im Test zu streng.
+        // Die Konsole zeigt bei jedem Blick die Top 3, falls hier nachjustiert werden muss.
+        const DUEL_TARGET_MIN_PROB = 0.25;
         const DUEL_CHEAT_MIN_PROB = 0.6; // geschriebene Wörter statt Bild zählen nicht
         const DUEL_COINS_PLAY = 3;     // fürs Mitmachen, damit auch Verlierer etwas bekommen
         const DUEL_COINS_PER_HIT = 5;
@@ -1031,7 +1033,7 @@
           const [duelPhase, setDuelPhase] = useState('countdown'); // countdown | drawing | checking | done
           const [duelCountdown, setDuelCountdown] = useState(3);
           const [duelElapsed, setDuelElapsed] = useState(0);
-          const [duelGuess, setDuelGuess] = useState(null); // { label, emoji, prob, isNothing, isWritten }
+          const [duelGuess, setDuelGuess] = useState(null); // { label, emoji, prob, isNothing, isWritten, isAlmost }
           const [duelVoice, setDuelVoice] = useState(localStorage.getItem('malAtelierDuelVoice') !== 'off');
           const [duelRewards, setDuelRewards] = useState(null); // [coinsA, coinsB]
           const [duelLookCount, setDuelLookCount] = useState(0);
@@ -2148,6 +2150,9 @@
 
               const isWritten = result.written >= DUEL_CHEAT_MIN_PROB;
               const targetProb = Number(result.probs[turnState.task.key]) || 0;
+              const top3 = Object.entries(result.probs).sort((a, b) => b[1] - a[1]).slice(0, 3)
+                .map(([key, prob]) => `${key} ${Math.round(prob * 100)} %`).join(', ');
+              console.info(`[Mal-Duell] Blick ${lookNumber} (${lookNumber * DUEL_LOOK_SECONDS} s): ${top3}; gesucht ${turnState.task.key} ${Math.round(targetProb * 100)} %; geschrieben ${Math.round(result.written * 100)} %`);
               if (!isWritten && result.choiceKey === turnState.task.key && targetProb >= DUEL_TARGET_MIN_PROB) {
                 finishDuelTurn(true, lookMs);
                 return;
@@ -2157,14 +2162,17 @@
               turnState.lastAnswered = lookNumber;
               const option = turnState.options.find((entry) => entry.key === result.choiceKey);
               const isNothing = !option || NOTHING_KEYS.includes(option.key);
-              setDuelGuess({ label: option?.label || '', emoji: option?.emoji || '', prob: Number(result.probs[result.choiceKey]) || 0, isNothing, isWritten });
+              // Das gesuchte Motiv liegt vorn, aber noch unter der Schwelle: "Fast!" statt eines scheinbar fertigen "Ich sehe ...".
+              const isAlmost = !isWritten && option?.key === turnState.task.key;
+              setDuelGuess({ label: option?.label || '', emoji: option?.emoji || '', prob: Number(result.probs[result.choiceKey]) || 0, isNothing, isWritten, isAlmost });
               if (isWritten) {
                 if (duelVoice && turnState.lastSpoken !== 'geschrieben' && speakGerman('Nicht schreiben, malen!', false)) {
                   turnState.lastSpoken = 'geschrieben';
                 }
                 return;
               }
-              if (duelVoice && !isNothing && option.key !== turnState.lastSpoken && speakGerman(`Ich sehe ${option.label}.`, false)) {
+              const sentence = isAlmost ? `Fast! Ich glaube, ich sehe ${option.label}.` : `Ich sehe ${option.label}.`;
+              if (duelVoice && !isNothing && option.key !== turnState.lastSpoken && speakGerman(sentence, false)) {
                 turnState.lastSpoken = option.key;
               }
             } catch (err) {
@@ -3235,6 +3243,10 @@
                           <span className="font-bold text-red-600">✏️ Nicht schreiben - malen!</span>
                         ) : duelGuess.isNothing ? (
                           <span className="font-bold text-slate-500">Ich sehe ... noch nichts.</span>
+                        ) : duelGuess.isAlmost ? (
+                          <span key={`fast-${duelGuess.label}`} className="font-bold text-amber-600 truncate animate-pop-in">
+                            Fast! Ich glaube, ich sehe ... {duelGuess.emoji} {duelGuess.label} - mal weiter!
+                          </span>
                         ) : (
                           <span key={duelGuess.label} className="font-bold text-slate-700 truncate animate-pop-in">
                             Ich sehe ... {duelGuess.emoji} {duelGuess.label}{duelGuess.prob < 0.5 ? '?' : '!'}
