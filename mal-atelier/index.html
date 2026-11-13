@@ -588,6 +588,238 @@
           };
         };
 
+        // --- FREIES MALEN: SPASS-PINSEL ---
+        // Bilder-Schlauch: Beim Ziehen werden alle paar Pixel zufällige Motive leicht versetzt
+        // gestempelt. Jeder Stempel ploppt kurz auf (Overlay-Canvas) und wird dann ins Bild gebacken.
+        // kind: 'emoji' (Motive als Emoji), 'egg'/'bubble' (selbst gezeichnet),
+        // 'caterpillar' (Raupe folgt dem Finger), 'rainbow' (Linie mit wechselnder Farbe).
+        // sound: Name eines Effekts aus useAudio().playStampSound.
+        const STAMP_BRUSHES = [
+          { id: 'egg', label: 'Spiegeleier', icon: '🍳', kind: 'egg', sound: 'splat', spacing: 1.0, jitter: 0.5 },
+          { id: 'caterpillar', label: 'Raupe', icon: '🐛', kind: 'caterpillar', sound: 'munch' },
+          { id: 'rainbow', label: 'Regenbogen', icon: '🌈', kind: 'rainbow', sound: 'rainbow' },
+          { id: 'bubbles', label: 'Seifenblasen', icon: '🫧', kind: 'bubble', sound: 'blub', spacing: 0.7, jitter: 0.8 },
+          { id: 'stars', label: 'Sterne', icon: '⭐', kind: 'emoji', emojis: ['⭐', '🌟', '✨', '💫'], sound: 'sparkle', spacing: 0.9, jitter: 0.7 },
+          { id: 'hearts', label: 'Herzen', icon: '💖', kind: 'emoji', emojis: ['❤️', '💖', '💜', '💛', '💚', '🩵'], sound: 'sparkle', spacing: 0.9, jitter: 0.6 },
+          { id: 'flowers', label: 'Blumen', icon: '🌸', kind: 'emoji', emojis: ['🌸', '🌼', '🌻', '🌷', '🌺'], sound: 'chime', spacing: 1.0, jitter: 0.6 },
+          { id: 'bugs', label: 'Krabbeltiere', icon: '🐞', kind: 'emoji', emojis: ['🐞', '🐝', '🐜', '🦋', '🐌'], sound: 'buzz', spacing: 1.2, jitter: 0.8, rotate: true },
+          { id: 'fruit', label: 'Obst', icon: '🍓', kind: 'emoji', emojis: ['🍓', '🍒', '🍌', '🍎', '🍐', '🍊', '🍇'], sound: 'plop', spacing: 1.0, jitter: 0.6 },
+          { id: 'popcorn', label: 'Popcorn', icon: '🍿', kind: 'emoji', emojis: ['🍿', '🍬', '🍭', '🧁'], sound: 'pop', spacing: 0.8, jitter: 0.8 },
+          { id: 'gems', label: 'Edelsteine', icon: '💎', kind: 'emoji', emojis: ['💎', '💍', '👑'], sound: 'sparkle', spacing: 1.1, jitter: 0.6 },
+          { id: 'animals', label: 'Tiere', icon: '🐶', kind: 'emoji', emojis: ['🐶', '🐱', '🐰', '🐻', '🐼', '🦊', '🐸', '🐷'], sound: 'plop', spacing: 1.3, jitter: 0.5 },
+          { id: 'dinos', label: 'Dinos', icon: '🦖', kind: 'emoji', emojis: ['🦖', '🦕', '🐊', '🐢'], sound: 'stomp', spacing: 1.4, jitter: 0.5 },
+          { id: 'space', label: 'Weltall', icon: '🚀', kind: 'emoji', emojis: ['🚀', '🪐', '🌙', '☄️', '🛸', '🌍'], sound: 'zap', spacing: 1.3, jitter: 0.7, rotate: true },
+          { id: 'balloons', label: 'Luftballons', icon: '🎈', kind: 'emoji', emojis: ['🎈', '🎈', '🎉', '🎁'], sound: 'blub', spacing: 1.2, jitter: 0.6 },
+          { id: 'weather', label: 'Wetter', icon: '🌦️', kind: 'emoji', emojis: ['☀️', '☁️', '🌧️', '⛄', '❄️', '⚡'], sound: 'chime', spacing: 1.2, jitter: 0.6 }
+        ];
+        const STAMP_BRUSHES_BY_ID = Object.fromEntries(STAMP_BRUSHES.map((brush) => [brush.id, brush]));
+        // Stempelgröße in CSS-Pixeln aus dem Dicke-Regler (2..40) -> ca. 35..130 px.
+        const stampSizeFromBrush = (brushSize) => 30 + brushSize * 2.5;
+        const STAMP_POP_MS = 230;
+
+        const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+        const emojiSpriteCache = new Map();
+        // Emojis einmal groß vorrendern - fillText mit Emojis ist pro Frame zu langsam.
+        const getEmojiSprite = (emoji) => {
+          if (emojiSpriteCache.has(emoji)) return emojiSpriteCache.get(emoji);
+          const size = 160;
+          const sprite = document.createElement('canvas');
+          sprite.width = size;
+          sprite.height = size;
+          const ctx = sprite.getContext('2d');
+          ctx.font = `${Math.round(size * 0.8)}px ${EMOJI_FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(emoji, size / 2, size / 2 + size * 0.05);
+          emojiSpriteCache.set(emoji, sprite);
+          return sprite;
+        };
+
+        // Weiche, unregelmäßige Kreisform (für Eiweiß).
+        const blobPath = (ctx, radius, wobbles) => {
+          const steps = wobbles.length;
+          const pts = wobbles.map((w, i) => {
+            const a = (i / steps) * Math.PI * 2;
+            return [Math.cos(a) * radius * w, Math.sin(a) * radius * w];
+          });
+          ctx.beginPath();
+          for (let i = 0; i < steps; i += 1) {
+            const [x0, y0] = pts[i];
+            const [x1, y1] = pts[(i + 1) % steps];
+            const mx = (x0 + x1) / 2;
+            const my = (y0 + y1) / 2;
+            if (i === 0) ctx.moveTo(mx, my);
+            else ctx.quadraticCurveTo(x0, y0, mx, my);
+          }
+          const [fx, fy] = pts[0];
+          const [sx, sy] = pts[1];
+          ctx.quadraticCurveTo(fx, fy, (fx + sx) / 2, (fy + sy) / 2);
+          ctx.closePath();
+        };
+
+        // Zufällige Eigenschaften eines Stempels werden beim Anlegen festgelegt,
+        // damit die Plopp-Animation in jedem Frame gleich aussieht.
+        const createStampSpec = (brush, x, y, size) => {
+          const scale = 0.7 + Math.random() * 0.6;
+          const spec = { brushId: brush.id, x, y, size: size * scale, rotation: 0 };
+          if (brush.kind === 'emoji') {
+            spec.emoji = brush.emojis[Math.floor(Math.random() * brush.emojis.length)];
+            spec.rotation = brush.rotate ? Math.random() * Math.PI * 2 : (Math.random() - 0.5) * 0.6;
+          } else if (brush.kind === 'egg') {
+            spec.rotation = Math.random() * Math.PI * 2;
+            spec.wobbles = Array.from({ length: 9 }, () => 0.8 + Math.random() * 0.3);
+            spec.yolkOffset = [(Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25];
+          } else if (brush.kind === 'bubble') {
+            spec.hue = Math.floor(Math.random() * 360);
+          }
+          return spec;
+        };
+
+        // Zeichnet einen Stempel mittig auf (0,0); t = Skalierung der Plopp-Animation.
+        const drawStampSpec = (ctx, spec, t = 1) => {
+          if (t <= 0) return;
+          const brush = STAMP_BRUSHES_BY_ID[spec.brushId];
+          const r = spec.size / 2;
+          ctx.save();
+          ctx.translate(spec.x, spec.y);
+          ctx.rotate(spec.rotation);
+          ctx.scale(t, t);
+          if (brush.kind === 'emoji') {
+            ctx.drawImage(getEmojiSprite(spec.emoji), -r, -r, spec.size, spec.size);
+          } else if (brush.kind === 'egg') {
+            ctx.shadowColor = 'rgba(0,0,0,0.18)';
+            ctx.shadowBlur = r * 0.15;
+            ctx.shadowOffsetY = r * 0.06;
+            blobPath(ctx, r, spec.wobbles);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.shadowColor = 'transparent';
+            ctx.lineWidth = Math.max(1, r * 0.04);
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.stroke();
+            const [ox, oy] = spec.yolkOffset;
+            const yr = r * 0.38;
+            const grad = ctx.createRadialGradient(ox * r - yr * 0.3, oy * r - yr * 0.3, yr * 0.1, ox * r, oy * r, yr);
+            grad.addColorStop(0, '#fde047');
+            grad.addColorStop(0.7, '#facc15');
+            grad.addColorStop(1, '#f59e0b');
+            ctx.beginPath();
+            ctx.arc(ox * r, oy * r, yr, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(ox * r - yr * 0.35, oy * r - yr * 0.35, yr * 0.25, yr * 0.15, -0.6, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.8)';
+            ctx.fill();
+          } else if (brush.kind === 'bubble') {
+            const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+            grad.addColorStop(0, 'rgba(255,255,255,0.15)');
+            grad.addColorStop(0.75, `hsla(${spec.hue}, 90%, 75%, 0.25)`);
+            grad.addColorStop(1, `hsla(${(spec.hue + 60) % 360}, 90%, 60%, 0.55)`);
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.lineWidth = Math.max(1, r * 0.06);
+            ctx.strokeStyle = `hsla(${spec.hue}, 80%, 55%, 0.6)`;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.4, -r * 0.4, r * 0.22, r * 0.12, -0.8, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            ctx.fill();
+          }
+          ctx.restore();
+        };
+
+        // Plopp-Kurve: wächst schnell über 1 hinaus und federt zurück.
+        const popScale = (progress) => {
+          if (progress >= 1) return 1;
+          if (progress < 0.6) return (progress / 0.6) * 1.25;
+          return 1.25 - ((progress - 0.6) / 0.4) * 0.25;
+        };
+
+        const CATERPILLAR_COLORS = ['#22c55e', '#4ade80', '#16a34a', '#84cc16'];
+
+        const drawCaterpillarSegment = (ctx, x, y, radius, index, angle) => {
+          const color = CATERPILLAR_COLORS[index % CATERPILLAR_COLORS.length];
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(angle);
+          // Beinchen
+          ctx.strokeStyle = '#15803d';
+          ctx.lineWidth = Math.max(1, radius * 0.18);
+          ctx.lineCap = 'round';
+          const legSwing = index % 2 === 0 ? 0.25 : -0.25;
+          ctx.beginPath();
+          ctx.moveTo(0, radius * 0.7);
+          ctx.lineTo(radius * legSwing, radius * 1.15);
+          ctx.moveTo(0, -radius * 0.7);
+          ctx.lineTo(radius * legSwing, -radius * 1.15);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.lineWidth = Math.max(1, radius * 0.1);
+          ctx.strokeStyle = '#166534';
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(-radius * 0.3, -radius * 0.3, radius * 0.25, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.fill();
+          ctx.restore();
+        };
+
+        const drawCaterpillarHead = (ctx, x, y, radius, angle) => {
+          const r = radius * 1.2;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(angle);
+          // Fühler
+          ctx.strokeStyle = '#166534';
+          ctx.lineWidth = Math.max(1, r * 0.1);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(r * 0.4, -r * 0.6);
+          ctx.quadraticCurveTo(r * 0.9, -r * 1.3, r * 1.2, -r * 1.2);
+          ctx.moveTo(r * 0.4, r * 0.6);
+          ctx.quadraticCurveTo(r * 0.9, r * 1.3, r * 1.2, r * 1.2);
+          ctx.stroke();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath(); ctx.arc(r * 1.2, -r * 1.2, r * 0.15, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(r * 1.2, r * 1.2, r * 0.15, 0, Math.PI * 2); ctx.fill();
+          // Kopf
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fillStyle = '#facc15';
+          ctx.fill();
+          ctx.lineWidth = Math.max(1, r * 0.08);
+          ctx.strokeStyle = '#a16207';
+          ctx.stroke();
+          // Augen
+          [-1, 1].forEach((side) => {
+            ctx.beginPath();
+            ctx.arc(r * 0.35, side * r * 0.35, r * 0.25, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(r * 0.45, side * r * 0.35, r * 0.13, 0, Math.PI * 2);
+            ctx.fillStyle = '#0f172a';
+            ctx.fill();
+          });
+          // Lächeln
+          ctx.strokeStyle = '#7c2d12';
+          ctx.lineWidth = Math.max(1, r * 0.08);
+          ctx.beginPath();
+          ctx.arc(r * 0.2, 0, r * 0.55, -0.6, 0.6);
+          ctx.stroke();
+          // Bäckchen
+          ctx.fillStyle = 'rgba(244,114,182,0.6)';
+          ctx.beginPath(); ctx.arc(r * 0.1, -r * 0.65, r * 0.15, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(r * 0.1, r * 0.65, r * 0.15, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        };
+
         // --- MAL-DUELL (2 Spieler, ein Gerät) ---
         // Abwechselnd an einem Tablet: Jedes Kind bekommt ein eigenes Motiv aus seiner Stufe,
         // die KI rät live mit (wie bei Montagsmaler). Wer schneller erkannt wird, gewinnt die Runde.
@@ -1052,8 +1284,146 @@
             osc.connect(gain); gain.connect(ctx.destination);
             osc.start(); osc.stop(ctx.currentTime + duration);
           }, []);
+
+          // --- Spaß-Pinsel-Sounds (alles synthetisiert, keine Audiodateien) ---
+          const noiseRef = useRef(null);
+          const lastStampSoundRef = useRef(0);
+          const loopRef = useRef(null);
+          const getNoise = (ctx) => {
+            if (!noiseRef.current) {
+              const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+              const data = buffer.getChannelData(0);
+              for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+              noiseRef.current = buffer;
+            }
+            return noiseRef.current;
+          };
+          // Ton mit Tonhöhen-Verlauf (z. B. Plopp = schnell fallend).
+          const sweep = (ctx, { type = 'sine', from, to, duration, vol, delay = 0 }) => {
+            const t = ctx.currentTime + delay;
+            const osc = ctx.createOscillator(); const gain = ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(from, t);
+            osc.frequency.exponentialRampToValueAtTime(to, t + duration);
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(t); osc.stop(t + duration + 0.02);
+          };
+          // Gefiltertes Rauschen (Platschen, Knistern, Knabbern).
+          const noiseBurst = (ctx, { filter = 'bandpass', freq, toFreq, q = 1, duration, vol, delay = 0 }) => {
+            const t = ctx.currentTime + delay;
+            const src = ctx.createBufferSource();
+            src.buffer = getNoise(ctx);
+            const biquad = ctx.createBiquadFilter();
+            biquad.type = filter;
+            biquad.Q.value = q;
+            biquad.frequency.setValueAtTime(freq, t);
+            if (toFreq) biquad.frequency.exponentialRampToValueAtTime(toFreq, t + duration);
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(vol, t);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+            src.connect(biquad); biquad.connect(gain); gain.connect(ctx.destination);
+            src.start(t, Math.random() * 0.5); src.stop(t + duration + 0.02);
+          };
+          const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+          const pick = (list) => list[Math.floor(Math.random() * list.length)];
+          const vary = (value, amount = 0.15) => value * (1 + (Math.random() - 0.5) * 2 * amount);
+
+          const playStampSound = useCallback((name) => {
+            const ctx = ctxRef.current;
+            if (!ctx) return;
+            // Bei schnellen Strichen nicht jeden Stempel vertonen, sonst wird es Krach.
+            const now = performance.now();
+            const minGap = name === 'munch' ? 90 : 70;
+            if (now - lastStampSoundRef.current < minGap) return;
+            lastStampSoundRef.current = now;
+
+            switch (name) {
+              case 'splat':
+                noiseBurst(ctx, { filter: 'lowpass', freq: 3500, toFreq: 300, duration: 0.18, vol: 0.35 });
+                sweep(ctx, { from: vary(220), to: 70, duration: 0.15, vol: 0.3 });
+                break;
+              case 'blub':
+                sweep(ctx, { from: vary(250, 0.3), to: vary(900, 0.3), duration: 0.12, vol: 0.18 });
+                break;
+              case 'sparkle': {
+                const note = pick(PENTATONIC) * 2;
+                sweep(ctx, { type: 'triangle', from: note, to: note * 1.01, duration: 0.25, vol: 0.08 });
+                sweep(ctx, { type: 'sine', from: note * 1.5, to: note * 1.5, duration: 0.2, vol: 0.05, delay: 0.05 });
+                break;
+              }
+              case 'chime': {
+                const note = pick(PENTATONIC);
+                sweep(ctx, { type: 'triangle', from: note, to: note, duration: 0.4, vol: 0.1 });
+                break;
+              }
+              case 'buzz':
+                sweep(ctx, { type: 'sawtooth', from: vary(170), to: vary(230), duration: 0.18, vol: 0.04 });
+                sweep(ctx, { type: 'square', from: vary(340), to: vary(300), duration: 0.18, vol: 0.02 });
+                break;
+              case 'pop':
+                noiseBurst(ctx, { filter: 'highpass', freq: vary(1800, 0.3), duration: 0.05, vol: 0.4 });
+                sweep(ctx, { from: vary(900, 0.2), to: 400, duration: 0.05, vol: 0.12 });
+                break;
+              case 'stomp':
+                sweep(ctx, { from: vary(110), to: 40, duration: 0.25, vol: 0.45 });
+                noiseBurst(ctx, { filter: 'lowpass', freq: 400, duration: 0.15, vol: 0.3 });
+                break;
+              case 'zap':
+                sweep(ctx, { type: 'square', from: vary(1400), to: 200, duration: 0.18, vol: 0.05 });
+                break;
+              case 'munch':
+                // Knabbern: zwei kurze, dumpfe Knackser, Tonhöhe wechselt leicht.
+                noiseBurst(ctx, { filter: 'bandpass', freq: vary(900, 0.3), q: 3, duration: 0.05, vol: 0.5 });
+                noiseBurst(ctx, { filter: 'bandpass', freq: vary(650, 0.3), q: 3, duration: 0.05, vol: 0.4, delay: 0.045 });
+                break;
+              case 'plop':
+              default:
+                sweep(ctx, { from: vary(700, 0.25), to: 160, duration: 0.11, vol: 0.2 });
+                break;
+            }
+          }, []);
+
+          // Regenbogen: durchgehender Ton, solange gezogen wird; die Tonhöhe folgt der Farbe.
+          const startStrokeLoop = useCallback(() => {
+            const ctx = ctxRef.current;
+            if (!ctx || loopRef.current) return;
+            const osc = ctx.createOscillator(); const vibrato = ctx.createOscillator();
+            const vibratoGain = ctx.createGain(); const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.value = 440;
+            vibrato.frequency.value = 6;
+            vibratoGain.gain.value = 8;
+            vibrato.connect(vibratoGain); vibratoGain.connect(osc.frequency);
+            gain.gain.value = 0.0001;
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(); vibrato.start();
+            loopRef.current = { osc, vibrato, gain };
+          }, []);
+          const updateStrokeLoop = useCallback((hue, speed) => {
+            const ctx = ctxRef.current; const loop = loopRef.current;
+            if (!ctx || !loop) return;
+            const t = ctx.currentTime;
+            loop.osc.frequency.setTargetAtTime(300 + (hue / 360) * 600, t, 0.03);
+            loop.gain.gain.setTargetAtTime(Math.min(0.12, 0.02 + speed * 0.004), t, 0.05);
+          }, []);
+          const stopStrokeLoop = useCallback(() => {
+            const ctx = ctxRef.current; const loop = loopRef.current;
+            if (!ctx || !loop) return;
+            loopRef.current = null;
+            const t = ctx.currentTime;
+            loop.gain.gain.setTargetAtTime(0.0001, t, 0.05);
+            loop.osc.stop(t + 0.3); loop.vibrato.stop(t + 0.3);
+          }, []);
+
           return {
             initAudio: init,
+            playStampSound,
+            startStrokeLoop,
+            updateStrokeLoop,
+            stopStrokeLoop,
             playClick: useCallback(() => playTone(800, 'sine', 0.05, 0.05), [playTone]),
             playSuccess: useCallback(() => {
               playTone(523.25, 'sine', 0.1, 0.1); setTimeout(() => playTone(659.25, 'sine', 0.1, 0.1), 100);
@@ -1071,7 +1441,7 @@
         }
 
         function App() {
-          const { initAudio, playClick, playSuccess, playError, playCoin, playTada } = useAudio();
+          const { initAudio, playClick, playSuccess, playError, playCoin, playTada, playStampSound, startStrokeLoop, updateStrokeLoop, stopStrokeLoop } = useAudio();
           const [user, setUser] = useState(null);
           const [linkedProfileIds, setLinkedProfileIds] = useState([]);
           const [profiles, setProfiles] = useState([]);
@@ -1104,6 +1474,9 @@
 
           const [isPaletteOpen, setIsPaletteOpen] = useState(false);
           const [isThicknessOpen, setIsThicknessOpen] = useState(false);
+          // Freies Malen: gewählter Spaß-Pinsel (nur dort sichtbar, tool === 'stamp')
+          const [stampBrushId, setStampBrushId] = useState(STAMP_BRUSHES[0].id);
+          const [isStampsOpen, setIsStampsOpen] = useState(false);
           const [aiImagePrompt, setAiImagePrompt] = useState('');
           const [isAiAdvancedOpen, setIsAiAdvancedOpen] = useState(false);
           const [includeSourceImageForAi, setIncludeSourceImageForAi] = useState(true);
@@ -1141,6 +1514,10 @@
           const duelTickRef = useRef(null);
 
           const canvasRef = useRef(null);
+          const overlayRef = useRef(null); // Freies Malen: Plopp-Animationen und Raupenkopf
+          const stampPopsRef = useRef([]); // { spec, start, canvas }
+          const stampRafRef = useRef(null);
+          const stampStrokeRef = useRef(null); // laufender Strich mit einem Spaß-Pinsel
           const canvasCssSizeRef = useRef({ width: 0, height: 0 });
           const drawingRef = useRef(false);
           const erasingRef = useRef(false);
@@ -1227,6 +1604,12 @@
             const pixelWidth = Math.max(1, Math.round(cssWidth * ratio));
             const pixelHeight = Math.max(1, Math.round(cssHeight * ratio));
 
+            const overlay = overlayRef.current;
+            if (overlay && (overlay.width !== pixelWidth || overlay.height !== pixelHeight)) {
+              overlay.width = pixelWidth;
+              overlay.height = pixelHeight;
+            }
+
             if (canvas.width === pixelWidth && canvas.height === pixelHeight) {
               canvasCssSizeRef.current = { width: cssWidth, height: cssHeight };
               if (!preserveDrawing) {
@@ -1266,7 +1649,7 @@
           }, []);
 
           useEffect(() => {
-            if (screen !== 'game' && screen !== 'avatar' && screen !== 'duel_draw') return;
+            if (screen !== 'game' && screen !== 'avatar' && screen !== 'duel_draw' && screen !== 'free_paint') return;
             resizeCanvasToDisplay(false);
           }, [screen, roundIndex, resizeCanvasToDisplay]);
 
@@ -1286,7 +1669,7 @@
           };
 
           useEffect(() => {
-            if (screen !== 'game' && screen !== 'avatar' && screen !== 'duel_draw') return;
+            if (screen !== 'game' && screen !== 'avatar' && screen !== 'duel_draw' && screen !== 'free_paint') return;
             const canvas = canvasRef.current;
             if (!canvas) return;
 
@@ -1376,7 +1759,23 @@
             setErrorText('');
             undoStackRef.current = [];
             setCanUndo(false);
+            setTool('brush');
             initAudio(); playClick(); setScreen('game');
+          };
+
+          const openFreePaint = () => {
+            initAudio(); playClick();
+            setRoundTasks([]);
+            setRoundIndex(0);
+            setFeedback('');
+            setGeneratedImageUrl('');
+            setErrorText('');
+            setAiImagePrompt('Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil. Behalte die Grundidee der Zeichnung und alle Motive bei.');
+            setTool('stamp');
+            setIsStampsOpen(false);
+            undoStackRef.current = [];
+            setCanUndo(false);
+            setScreen('free_paint');
           };
 
           const getCanvasDataUrl = () => {
@@ -1413,7 +1812,170 @@
 
           // Jeder Undo-Schritt merkt sich, ob schon ein Foto im Bild war - sonst
           // könnte "Rückgängig" nach "Neu" ein Foto ohne KI-Umwandlung zurückholen.
+          // --- Spaß-Pinsel (Freies Malen) ---
+          // Zeichnet laufende Plopp-Animationen und den Raupenkopf auf den Overlay-Canvas;
+          // fertige Stempel wandern ins eigentliche Bild. flush = alle sofort fertig backen.
+          const renderStampOverlay = (flush = false) => {
+            stampRafRef.current = null;
+            const canvas = canvasRef.current;
+            const overlay = overlayRef.current;
+            const now = performance.now();
+            const octx = overlay ? overlay.getContext('2d') : null;
+            if (octx) octx.clearRect(0, 0, overlay.width, overlay.height);
+            const ctx = canvas ? canvas.getContext('2d') : null;
+
+            stampPopsRef.current = stampPopsRef.current.filter((pop) => {
+              // Nach einem Bildschirmwechsel gehört der Stempel zu einem alten Canvas - verwerfen.
+              if (!ctx || pop.canvas !== canvas) return false;
+              const progress = flush ? 1 : (now - pop.start) / STAMP_POP_MS;
+              if (progress >= 1) {
+                drawStampSpec(ctx, pop.spec, 1);
+                return false;
+              }
+              if (octx) drawStampSpec(octx, pop.spec, popScale(progress));
+              return true;
+            });
+
+            const head = stampStrokeRef.current?.head;
+            if (octx && head) drawCaterpillarHead(octx, head.x, head.y, head.radius, head.angle);
+
+            if (stampPopsRef.current.length) {
+              stampRafRef.current = requestAnimationFrame(() => renderStampOverlay());
+            }
+          };
+
+          const scheduleStampOverlay = () => {
+            if (!stampRafRef.current) stampRafRef.current = requestAnimationFrame(() => renderStampOverlay());
+          };
+
+          const flushStampPops = () => {
+            if (stampRafRef.current) cancelAnimationFrame(stampRafRef.current);
+            renderStampOverlay(true);
+          };
+
+          const canvasScale = () => {
+            const canvas = canvasRef.current;
+            const { width } = canvasCssSizeRef.current;
+            return canvas && width ? canvas.width / width : 1;
+          };
+
+          const placeStamp = (stroke, point) => {
+            const { brush, size } = stroke;
+            const jitter = (brush.jitter || 0) * size;
+            const x = point.x + (Math.random() - 0.5) * jitter;
+            const y = point.y + (Math.random() - 0.5) * jitter;
+            stampPopsRef.current.push({ spec: createStampSpec(brush, x, y, size), start: performance.now(), canvas: canvasRef.current });
+            scheduleStampOverlay();
+            playStampSound(brush.sound);
+          };
+
+          const placeCaterpillarSegment = (stroke, point) => {
+            const ctx = canvasRef.current?.getContext('2d');
+            if (!ctx) return;
+            drawCaterpillarSegment(ctx, point.x, point.y, stroke.radius, stroke.segIndex, stroke.angle);
+            stroke.segIndex += 1;
+            playStampSound('munch');
+          };
+
+          const drawRainbowSegment = (stroke, start, end) => {
+            const ctx = canvasRef.current?.getContext('2d');
+            if (!ctx) return;
+            ctx.strokeStyle = `hsl(${Math.round(stroke.hue)}, 90%, 55%)`;
+            ctx.lineWidth = Math.max(6, brushSize * 1.5) * stroke.scale;
+            ctx.beginPath();
+            ctx.moveTo(start.x, start.y);
+            ctx.lineTo(end.x, end.y);
+            ctx.stroke();
+          };
+
+          const startStampStroke = (point) => {
+            const brush = STAMP_BRUSHES_BY_ID[stampBrushId] || STAMP_BRUSHES[0];
+            const scale = canvasScale();
+            const size = stampSizeFromBrush(brushSize) * scale;
+            const stroke = {
+              brush, scale, size,
+              radius: size * 0.28,
+              last: point,
+              carry: 0,
+              segIndex: 0,
+              angle: 0,
+              hue: Math.random() * 360,
+              head: null
+            };
+            stampStrokeRef.current = stroke;
+
+            if (brush.kind === 'rainbow') {
+              startStrokeLoop();
+              updateStrokeLoop(stroke.hue, 0);
+              drawRainbowSegment(stroke, point, point);
+            } else if (brush.kind === 'caterpillar') {
+              placeCaterpillarSegment(stroke, point);
+              stroke.head = { x: point.x, y: point.y, radius: stroke.radius, angle: 0 };
+              scheduleStampOverlay();
+            } else {
+              placeStamp(stroke, point);
+            }
+          };
+
+          const continueStampStroke = (point) => {
+            const stroke = stampStrokeRef.current;
+            if (!stroke) return;
+            const dx = point.x - stroke.last.x;
+            const dy = point.y - stroke.last.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 0.5) return;
+            const { brush } = stroke;
+
+            if (brush.kind === 'rainbow') {
+              stroke.hue = (stroke.hue + (dist / stroke.scale) * 0.6) % 360;
+              drawRainbowSegment(stroke, stroke.last, point);
+              updateStrokeLoop(stroke.hue, dist / stroke.scale);
+              stroke.last = point;
+              return;
+            }
+
+            // Kopf und Körper der Raupe drehen sich weich in die Zugrichtung.
+            const targetAngle = Math.atan2(dy, dx);
+            let delta = targetAngle - stroke.angle;
+            while (delta > Math.PI) delta -= Math.PI * 2;
+            while (delta < -Math.PI) delta += Math.PI * 2;
+            stroke.angle += delta * (stroke.segIndex <= 1 ? 1 : 0.5);
+
+            const spacing = brush.kind === 'caterpillar' ? stroke.radius * 1.15 : stroke.size * (brush.spacing || 1);
+            const ux = dx / dist;
+            const uy = dy / dist;
+            let walked = 0;
+            while (stroke.carry + (dist - walked) >= spacing) {
+              walked += spacing - stroke.carry;
+              stroke.carry = 0;
+              const at = { x: stroke.last.x + ux * walked, y: stroke.last.y + uy * walked };
+              if (brush.kind === 'caterpillar') placeCaterpillarSegment(stroke, at);
+              else placeStamp(stroke, at);
+            }
+            stroke.carry += dist - walked;
+            stroke.last = point;
+
+            if (brush.kind === 'caterpillar') {
+              stroke.head = { x: point.x, y: point.y, radius: stroke.radius, angle: stroke.angle };
+              scheduleStampOverlay();
+            }
+          };
+
+          const endStampStroke = () => {
+            const stroke = stampStrokeRef.current;
+            if (!stroke) return;
+            stampStrokeRef.current = null;
+            if (stroke.brush.kind === 'rainbow') stopStrokeLoop();
+            if (stroke.head) {
+              const ctx = canvasRef.current?.getContext('2d');
+              if (ctx) drawCaterpillarHead(ctx, stroke.head.x, stroke.head.y, stroke.head.radius, stroke.head.angle);
+              playStampSound('plop');
+            }
+            scheduleStampOverlay();
+          };
+
           const pushUndo = () => {
+            flushStampPops();
             const canvas = canvasRef.current;
             if (!canvas) return;
             const ctx = canvas.getContext('2d');
@@ -1521,6 +2083,7 @@
           };
 
           const undoLastAction = () => {
+            flushStampPops();
             const canvas = canvasRef.current;
             if (!canvas || !undoStackRef.current.length) return;
             const ctx = canvas.getContext('2d');
@@ -1543,6 +2106,13 @@
 
             pushUndo();
 
+            if (tool === 'stamp' && screen === 'free_paint' && !isErasing) {
+              drawingRef.current = true;
+              lastPointRef.current = point;
+              startStampStroke(point);
+              return;
+            }
+
             if (tool === 'fill' && !isErasing) {
               fillCanvasAtPoint(point);
               drawingRef.current = false;
@@ -1560,11 +2130,17 @@
             event.preventDefault();
             const point = pointFromEvent(event);
             drawVersionRef.current += 1;
+            if (stampStrokeRef.current) {
+              continueStampStroke(point);
+              lastPointRef.current = point;
+              return;
+            }
             drawSegment(lastPointRef.current, point, erasingRef.current);
             lastPointRef.current = point;
           };
 
           const onPointerUp = () => {
+            endStampStroke();
             drawingRef.current = false;
             erasingRef.current = false;
             lastPointRef.current = null;
@@ -1608,7 +2184,7 @@
             try {
               setErrorText('');
               const imageDataUrl = getCanvasDataUrlForDownload();
-              const promptSlug = sanitizeFilenamePart(currentTask?.prompt, 'motiv');
+              const promptSlug = sanitizeFilenamePart(currentTask?.prompt, 'freies-malen');
               const userSlug = sanitizeFilenamePart(profile?.name, 'spieler');
               await downloadUrl(imageDataUrl, `${fileTimestamp()}-malatelier-${userSlug}-${promptSlug}-zeichnung`);
             } catch (error) {
@@ -1619,7 +2195,7 @@
           const saveGeneratedImage = async () => {
             try {
               setErrorText('');
-              const promptSlug = sanitizeFilenamePart(currentTask?.prompt, 'motiv');
+              const promptSlug = sanitizeFilenamePart(currentTask?.prompt, 'freies-malen');
               const modelSlug = sanitizeFilenamePart(imageEditModel, 'ki-modell');
               const userSlug = sanitizeFilenamePart(profile?.name, 'spieler');
               await downloadUrl(generatedImageUrl, `${fileTimestamp()}-malatelier-${userSlug}-${promptSlug}-${modelSlug}-zauberbild`);
@@ -1629,7 +2205,7 @@
           };
 
           const autoSaveForEvaluation = async () => {
-            const promptSlug = sanitizeFilenamePart(currentTask?.prompt, 'motiv');
+            const promptSlug = sanitizeFilenamePart(currentTask?.prompt, 'freies-malen');
             const userSlug = sanitizeFilenamePart(profile?.name, 'spieler');
 
             const imageDataUrl = getCanvasDataUrlForDownload();
@@ -1784,7 +2360,7 @@
           };
 
           const createAiImageVariant = async () => {
-            if (!profile || !activeProfileId || !currentTask || isBusy) return;
+            if (!profile || !activeProfileId || (!currentTask && screen !== 'free_paint') || isBusy) return;
 
             if ((profile.coins || 0) < AI_EDIT_COST) {
               setErrorText(`Du brauchst mindestens ${AI_EDIT_COST} Münzen für den KI-Zauber.`);
@@ -1797,7 +2373,7 @@
               setErrorText('');
 
               const imageDataUrl = getCanvasDataUrl();
-              const prompt = (aiImagePrompt || '').trim() || `Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil. Motiv: ${currentTask.prompt}. Behalte die Grundidee der Zeichnung bei.`;
+              const prompt = (aiImagePrompt || '').trim() || `Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil.${currentTask ? ` Motiv: ${currentTask.prompt}.` : ''} Behalte die Grundidee der Zeichnung bei.`;
               const requestContent = [{ type: 'text', text: prompt }];
               if (includeSourceImageForAi) {
                 requestContent.push({ type: 'image_url', image_url: { url: imageDataUrl } });
@@ -1825,7 +2401,7 @@
               setGeneratedImageUrl(generatedUrl);
 
               try {
-                const promptSlug = sanitizeFilenamePart(currentTask?.prompt, 'motiv');
+                const promptSlug = sanitizeFilenamePart(currentTask?.prompt, 'freies-malen');
                 const modelSlug = sanitizeFilenamePart(imageEditModel, 'ki-modell');
                 const userSlug = sanitizeFilenamePart(profile?.name, 'spieler');
                 await downloadUrl(generatedUrl, `${fileTimestamp()}-malatelier-${userSlug}-${promptSlug}-${modelSlug}-zauberbild`);
@@ -2437,7 +3013,36 @@
 
           // Werkzeugleiste fürs Malen - im Spiel über dem Bild, beim Avatar darunter.
           const renderDrawToolbar = () => (
-            <div className="pointer-events-auto flex flex-nowrap items-center gap-2 bg-white/70 backdrop-blur-md p-1 shadow-lg rounded-2xl border-2 border-slate-200/50">
+            <div className="pointer-events-auto flex flex-wrap justify-center max-w-full items-center gap-2 bg-white/70 backdrop-blur-md p-1 shadow-lg rounded-2xl border-2 border-slate-200/50">
+              {screen === 'free_paint' && (
+                <div className="relative">
+                  <button
+                    onClick={() => { playClick(); setIsStampsOpen(!isStampsOpen); setIsPaletteOpen(false); setIsThicknessOpen(false); }}
+                    title="Spaß-Pinsel"
+                    className={`w-14 h-14 flex items-center justify-center rounded-xl text-3xl transition-all ${tool === 'stamp' ? 'bg-amber-400 shadow-md scale-105' : 'bg-white/95 hover:bg-amber-50 border-2 border-amber-200'}`}
+                  >
+                    {(STAMP_BRUSHES_BY_ID[stampBrushId] || STAMP_BRUSHES[0]).icon}
+                  </button>
+
+                  {isStampsOpen && (
+                    <div className="absolute bottom-full mb-2 left-0">
+                      <div className="bg-white/95 backdrop-blur-md p-3 rounded-2xl shadow-xl grid grid-cols-3 sm:grid-cols-4 gap-1 sm:gap-2 w-[min(340px,62vw)] border border-slate-200 animate-pop-in">
+                        {STAMP_BRUSHES.map((brush) => (
+                          <button
+                            key={brush.id}
+                            onClick={() => { setStampBrushId(brush.id); setTool('stamp'); setIsStampsOpen(false); playStampSound(brush.sound === 'rainbow' ? 'chime' : brush.sound); }}
+                            className={`flex flex-col items-center justify-center rounded-xl py-2 transition-transform ${tool === 'stamp' && stampBrushId === brush.id ? 'bg-amber-100 ring-4 ring-amber-400 scale-105' : 'hover:bg-slate-100 hover:scale-105'}`}
+                            title={brush.label}
+                          >
+                            <span className="text-3xl leading-none">{brush.icon}</span>
+                            <span className="text-[10px] font-bold text-slate-600 mt-1 leading-none">{brush.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <button onClick={() => setTool('brush')} title="Stift" className={`w-12 h-12 flex items-center justify-center rounded-xl text-2xl transition-all ${tool === 'brush' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-600 hover:bg-slate-100'}`}>🖌️</button>
               <button onClick={() => setTool('fill')} title="Fill" className={`w-12 h-12 flex items-center justify-center rounded-xl text-2xl transition-all ${tool === 'fill' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-600 hover:bg-slate-100'}`}>🪣</button>
               <div className="w-px h-8 bg-slate-200 mx-1"></div>
@@ -2446,7 +3051,7 @@
 
               <div className="relative">
                 <button
-                  onClick={() => { setIsPaletteOpen(!isPaletteOpen); setIsThicknessOpen(false); }}
+                  onClick={() => { setIsPaletteOpen(!isPaletteOpen); setIsThicknessOpen(false); setIsStampsOpen(false); }}
                   className="w-14 h-14 bg-white/95 backdrop-blur-md flex items-center justify-center shadow rounded-2xl border-2 border-slate-200/50 transition-all hover:bg-slate-50"
                   title="Farbe wählen"
                 >
@@ -2459,7 +3064,7 @@
                       {BRUSH_COLORS.map((color) => (
                         <button
                           key={color}
-                          onClick={() => { setBrushColor(color); setIsPaletteOpen(false); }}
+                          onClick={() => { setBrushColor(color); setIsPaletteOpen(false); if (tool === 'stamp') setTool('brush'); }}
                           className={`w-10 h-10 rounded-full border-4 transition-transform ${brushColor === color ? 'border-indigo-500 scale-110 shadow-md' : 'border-slate-300 hover:scale-110 shadow-sm'}`}
                           style={{ backgroundColor: color }}
                           title={color}
@@ -2472,7 +3077,7 @@
 
               <div className="relative">
                 <button
-                  onClick={() => { setIsThicknessOpen(!isThicknessOpen); setIsPaletteOpen(false); setTool('brush'); }}
+                  onClick={() => { setIsThicknessOpen(!isThicknessOpen); setIsPaletteOpen(false); setIsStampsOpen(false); if (tool === 'fill') setTool('brush'); }}
                   className="w-14 h-14 bg-white/95 backdrop-blur-md flex flex-col items-center justify-center shadow rounded-2xl border-2 border-slate-200/50 transition-all hover:bg-slate-50"
                   title="Pinselgröße"
                 >
@@ -2680,6 +3285,20 @@
                     <button
                       onClick={openDuelSetup}
                       className="shrink-0 bg-sky-500 hover:bg-sky-600 text-white font-black px-4 py-3 rounded-xl shadow"
+                    >
+                      Los!
+                    </button>
+                  </div>
+
+                  <div className="bg-gradient-to-r from-amber-50 to-lime-50 border-2 border-amber-200 rounded-2xl p-4 mb-6 flex items-center gap-4 text-left">
+                    <div className="text-5xl shrink-0" aria-hidden="true">🐛</div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-black text-amber-900">Freies Malen</p>
+                      <p className="text-sm text-slate-600 font-medium">Ohne Aufgabe und ohne Bewertung: Male mit Spiegeleiern, Raupen, Regenbogen, Seifenblasen und vielen anderen Spaß-Pinseln - mit Geräuschen!</p>
+                    </div>
+                    <button
+                      onClick={openFreePaint}
+                      className="shrink-0 bg-amber-500 hover:bg-amber-600 text-white font-black px-4 py-3 rounded-xl shadow"
                     >
                       Los!
                     </button>
@@ -2910,6 +3529,90 @@
                       >
                         {roundIndex >= roundTasks.length - 1 ? '🏁' : '➡️'}
                       </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          if (screen === 'free_paint') {
+            return (
+              <div className="min-h-screen bg-amber-50 relative flex flex-col items-center justify-center p-4 pt-24 font-sans">
+                <TopBar />
+
+                <div className="bg-white rounded-[2rem] shadow-2xl border border-amber-100 w-full max-w-5xl overflow-hidden animate-pop-in">
+                  <div className="p-4 md:p-6">
+                    <p className="text-2xl md:text-3xl font-black text-slate-800 leading-tight mb-3">🎨 Freies Malen</p>
+
+                    <div className="relative bg-slate-100 rounded-2xl p-1 border-2 border-slate-200 mb-4 h-[70vh] min-h-[420px] max-h-[760px] overflow-hidden flex flex-col items-stretch">
+                      <div className="relative w-full h-full">
+                        <canvas
+                          ref={canvasRef}
+                          onPointerDown={(e) => { setIsPaletteOpen(false); setIsThicknessOpen(false); setIsStampsOpen(false); onPointerDown(e); }}
+                          onPointerMove={onPointerMove}
+                          onPointerUp={onPointerUp}
+                          onPointerLeave={onPointerUp}
+                          onPointerCancel={onPointerUp}
+                          className="w-full h-full bg-white rounded-xl touch-none border-4 border-slate-300"
+                          style={{ cursor: tool === 'fill' ? 'crosshair' : 'default' }}
+                        />
+                        {/* Gleiche Box wie der Canvas (Rand transparent), damit die Pixel deckungsgleich sind. */}
+                        <canvas
+                          ref={overlayRef}
+                          className="absolute inset-0 w-full h-full rounded-xl border-4 border-transparent pointer-events-none"
+                          aria-hidden="true"
+                        />
+                      </div>
+
+                      <div className="absolute bottom-4 left-4 right-4 pointer-events-none z-10">
+                        <div className="pointer-events-none mx-auto w-full flex justify-center overflow-visible">
+                          {renderDrawToolbar()}
+                        </div>
+                      </div>
+                    </div>
+
+                    {generatedImageUrl && (
+                      <div className="bg-fuchsia-50 border border-fuchsia-200 p-4 rounded-2xl mb-3">
+                        <p className="font-black text-fuchsia-900 mb-2">Dein KI-Zauberbild</p>
+                        <img src={generatedImageUrl} alt="KI-Zauberbild" className="w-full h-auto rounded-xl border-2 border-fuchsia-200" />
+                        <button
+                          onClick={saveGeneratedImage}
+                          className="mt-3 w-full bg-fuchsia-500 hover:bg-fuchsia-600 text-white font-bold py-2 rounded-xl"
+                        >
+                          KI-Bild speichern
+                        </button>
+                      </div>
+                    )}
+
+                    {errorText && <p className="text-red-500 font-semibold text-sm mt-2">{errorText}</p>}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 mt-2">
+                      <button
+                        onClick={() => { playClick(); setScreen('start'); }}
+                        className="bg-slate-500 hover:bg-slate-600 text-white font-bold py-3 px-5 rounded-full shadow"
+                        aria-label="Zurück zur Startseite"
+                        title="Zurück"
+                      >
+                        ⬅️
+                      </button>
+
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          onClick={saveOwnDrawing}
+                          className="bg-white hover:bg-emerald-50 text-emerald-600 border-2 border-emerald-200 font-bold py-2 px-4 rounded-xl shadow flex items-center gap-2 transition-colors"
+                        >
+                          <span>💾</span> Speichern
+                        </button>
+                        <button
+                          onClick={createAiImageVariant}
+                          disabled={isBusy || isApiKeyMissing}
+                          title={isApiKeyMissing ? 'Dafür wird ein OpenRouter-API-Key gebraucht (Startseite → KI-Einstellungen).' : 'KI-Zauberbild erstellen'}
+                          className="bg-fuchsia-500 hover:bg-fuchsia-600 disabled:bg-slate-400 text-white font-black py-2 px-3 text-sm rounded-xl shadow border border-fuchsia-400 disabled:border-slate-400 transition-all flex items-center gap-1"
+                        >
+                          {isGeneratingImage ? '⏳ Zaubern...' : <>🪄 KI-Zauber <span className="opacity-80 font-semibold px-1 bg-white/20 rounded">-{AI_EDIT_COST}🪙</span></>}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
