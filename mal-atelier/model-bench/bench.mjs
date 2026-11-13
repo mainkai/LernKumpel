@@ -28,7 +28,7 @@ const evalPrompt = (task) => `Du bist ein KI-Bildbewerter für Kinderzeichnungen
                     - emoji: genau ein passendes Bewertungs-Emoji (z.B. 🤩, 🙂, 😅, 😎, 🥳, 🙈).`;
 
 const imagePrompt = (task) =>
-  `Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil. Motiv: ${task}. Behalte die Grundidee der Zeichnung bei.`;
+  `Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil. Motiv: ${task}. Behalte die Grundidee und die Motive der Zeichnung bei und ergänze ein paar passende, liebevolle Details.`;
 
 const judgePrompt = (task) => `Bild 1 ist eine Kinderzeichnung zur Aufgabe "Male ${task}". Bild 2 wurde von einer KI daraus erzeugt
 (Ziel: buntes, freundliches Bild im Kinderbuch-Stil, Grundidee der Zeichnung beibehalten).

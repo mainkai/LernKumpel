@@ -173,12 +173,12 @@
         ];
         const DEFAULT_EVALUATION_MODEL = EVALUATION_MODEL_OPTIONS[0].value;
         const IMAGE_EDIT_MODEL_OPTIONS = [
-          { value: 'microsoft/mai-image-2.6-flash', label: 'MAI Image 2.6 Flash - 0.021 $/img, fast (16s), cheap and best, very faithful' },
+          { value: 'microsoft/mai-image-2.6-flash', label: 'MAI Image 2.6 Flash - 0.021 $/img, fast (16s), cheap, stays very close to the drawing' },
+          { value: 'google/gemini-3.1-flash-image', label: 'Nano Banana 2 (Gemini 3.1 Flash Image) - 0.068 $/img, fast (11s), very nice output, adds details' },
           { value: 'black-forest-labs/flux.2-klein-4b', label: 'FLUX.2 Klein 4B - 0.015 $/img, very fast (4s), cheap, nice watercolor but changes the drawing a lot' },
           { value: 'google/gemini-3.1-flash-lite-image', label: 'Gemini 3.1 Flash Lite Image - 0.034 $/img, very fast (5s), soft picture-book style, faithful' },
           { value: 'bytedance-seed/seedream-5-0-flash', label: 'Seedream 5.0 Flash - 0.018 $/img, ok speed (17s), clean and faithful, a bit plain' },
           { value: 'x-ai/grok-imagine-image-2.0', label: 'Grok Imagine Image 2.0 - 0.07 $/img, fast (11s), vibrant, faithful, very nice output' },
-          { value: 'google/gemini-3.1-flash-image', label: 'Nano Banana 2 (Gemini 3.1 Flash Image) - 0.068 $/img, fast (11s), very nice output, adds details' },
           { value: 'google/gemini-3-pro-image', label: 'Nano Banana Pro (Gemini 3 Pro Image) - 0.139 $/img, slow (22s), very nice output' },
           { value: 'sourceful/riverflow-v2.5-fast', label: 'Riverflow V2.5 Fast - 0.031 $/img, slow (26s), crayon style, reinterprets the drawing' },
           { value: 'sourceful/riverflow-v2.5-pro', label: 'Riverflow V2.5 Pro - 0.177 $/img, very slow (100s), painterly and faithful, expensive' },
@@ -591,7 +591,7 @@
         // --- FREIES MALEN: SPASS-PINSEL ---
         // Bilder-Schlauch: Beim Ziehen werden alle paar Pixel zufällige Motive leicht versetzt
         // gestempelt. Jeder Stempel ploppt kurz auf (Overlay-Canvas) und wird dann ins Bild gebacken.
-        // kind: 'emoji' (Motive als Emoji), 'egg'/'bubble' (selbst gezeichnet),
+        // kind: 'emoji' (Motive als Emoji), 'egg'/'bubble' (selbst gezeichnet), 'image' (eigener Avatar),
         // 'caterpillar' (Raupe folgt dem Finger), 'rainbow' (Linie mit wechselnder Farbe).
         // sound: Name eines Effekts aus useAudio().playStampSound.
         const STAMP_BRUSHES = [
@@ -604,15 +604,17 @@
           { id: 'flowers', label: 'Blumen', icon: '🌸', kind: 'emoji', emojis: ['🌸', '🌼', '🌻', '🌷', '🌺'], sound: 'chime', spacing: 1.0, jitter: 0.6 },
           { id: 'bugs', label: 'Krabbeltiere', icon: '🐞', kind: 'emoji', emojis: ['🐞', '🐝', '🐜', '🦋', '🐌'], sound: 'buzz', spacing: 1.2, jitter: 0.8, rotate: true },
           { id: 'fruit', label: 'Obst', icon: '🍓', kind: 'emoji', emojis: ['🍓', '🍒', '🍌', '🍎', '🍐', '🍊', '🍇'], sound: 'plop', spacing: 1.0, jitter: 0.6 },
-          { id: 'popcorn', label: 'Popcorn', icon: '🍿', kind: 'emoji', emojis: ['🍿', '🍬', '🍭', '🧁'], sound: 'pop', spacing: 0.8, jitter: 0.8 },
-          { id: 'gems', label: 'Edelsteine', icon: '💎', kind: 'emoji', emojis: ['💎', '💍', '👑'], sound: 'sparkle', spacing: 1.1, jitter: 0.6 },
-          { id: 'animals', label: 'Tiere', icon: '🐶', kind: 'emoji', emojis: ['🐶', '🐱', '🐰', '🐻', '🐼', '🦊', '🐸', '🐷'], sound: 'plop', spacing: 1.3, jitter: 0.5 },
-          { id: 'dinos', label: 'Dinos', icon: '🦖', kind: 'emoji', emojis: ['🦖', '🦕', '🐊', '🐢'], sound: 'stomp', spacing: 1.4, jitter: 0.5 },
+          { id: 'sweets', label: 'Süßigkeiten', icon: '🍭', kind: 'emoji', emojis: ['🍭', '🍬', '🍫', '🧁', '🍩', '🍪', '🍿'], sound: 'pop', spacing: 0.8, jitter: 0.8 },
+          { id: 'treasure', label: 'Schätze', icon: '💎', kind: 'emoji', emojis: ['💎', '💍', '👑', '🪙', '🏆'], sound: 'sparkle', spacing: 1.1, jitter: 0.6 },
+          { id: 'animals', label: 'Tiere', icon: '🐶', kind: 'emoji', emojis: ['🐶', '🐱', '🐰', '🐻', '🐼', '🦊', '🐸', '🐷', '🐢', '🐊'], sound: 'plop', spacing: 1.3, jitter: 0.5 },
+          { id: 'dinos', label: 'Dinos', icon: '🦖', kind: 'emoji', emojis: ['🦖', '🦕'], sound: 'stomp', spacing: 1.4, jitter: 0.5 },
           { id: 'space', label: 'Weltall', icon: '🚀', kind: 'emoji', emojis: ['🚀', '🪐', '🌙', '☄️', '🛸', '🌍'], sound: 'zap', spacing: 1.3, jitter: 0.7, rotate: true },
-          { id: 'balloons', label: 'Luftballons', icon: '🎈', kind: 'emoji', emojis: ['🎈', '🎈', '🎉', '🎁'], sound: 'blub', spacing: 1.2, jitter: 0.6 },
+          { id: 'party', label: 'Party', icon: '🎈', kind: 'emoji', emojis: ['🎈', '🎈', '🎉', '🎁', '🎂', '🥳'], sound: 'blub', spacing: 1.2, jitter: 0.6 },
           { id: 'weather', label: 'Wetter', icon: '🌦️', kind: 'emoji', emojis: ['☀️', '☁️', '🌧️', '⛄', '❄️', '⚡'], sound: 'chime', spacing: 1.2, jitter: 0.6 }
         ];
-        const STAMP_BRUSHES_BY_ID = Object.fromEntries(STAMP_BRUSHES.map((brush) => [brush.id, brush]));
+        // Der eigene gemalte Avatar als Stempel (nur wenn das Profil einen hat, siehe stampBrushes in App).
+        const AVATAR_STAMP_ID = 'avatar';
+        const createAvatarStampBrush = (image) => ({ id: AVATAR_STAMP_ID, label: 'Ich', kind: 'image', image, sound: 'boing', spacing: 1.3, jitter: 0.5 });
         // Stempelgröße in CSS-Pixeln aus dem Dicke-Regler (2..40) -> ca. 35..130 px.
         const stampSizeFromBrush = (brushSize) => 30 + brushSize * 2.5;
         const STAMP_POP_MS = 230;
@@ -661,8 +663,11 @@
         // damit die Plopp-Animation in jedem Frame gleich aussieht.
         const createStampSpec = (brush, x, y, size) => {
           const scale = 0.7 + Math.random() * 0.6;
-          const spec = { brushId: brush.id, x, y, size: size * scale, rotation: 0 };
-          if (brush.kind === 'emoji') {
+          const spec = { kind: brush.kind, x, y, size: size * scale, rotation: 0 };
+          if (brush.kind === 'image') {
+            spec.image = brush.image;
+            spec.rotation = (Math.random() - 0.5) * 0.5;
+          } else if (brush.kind === 'emoji') {
             spec.emoji = brush.emojis[Math.floor(Math.random() * brush.emojis.length)];
             spec.rotation = brush.rotate ? Math.random() * Math.PI * 2 : (Math.random() - 0.5) * 0.6;
           } else if (brush.kind === 'egg') {
@@ -678,15 +683,31 @@
         // Zeichnet einen Stempel mittig auf (0,0); t = Skalierung der Plopp-Animation.
         const drawStampSpec = (ctx, spec, t = 1) => {
           if (t <= 0) return;
-          const brush = STAMP_BRUSHES_BY_ID[spec.brushId];
           const r = spec.size / 2;
           ctx.save();
           ctx.translate(spec.x, spec.y);
           ctx.rotate(spec.rotation);
           ctx.scale(t, t);
-          if (brush.kind === 'emoji') {
+          if (spec.kind === 'image') {
+            if (spec.image?.complete && spec.image.naturalWidth) {
+              ctx.shadowColor = 'rgba(0,0,0,0.2)';
+              ctx.shadowBlur = r * 0.15;
+              ctx.beginPath();
+              ctx.arc(0, 0, r, 0, Math.PI * 2);
+              ctx.fillStyle = '#ffffff';
+              ctx.fill();
+              ctx.shadowColor = 'transparent';
+              ctx.save();
+              ctx.clip();
+              ctx.drawImage(spec.image, -r, -r, spec.size, spec.size);
+              ctx.restore();
+              ctx.lineWidth = Math.max(2, r * 0.08);
+              ctx.strokeStyle = '#ffffff';
+              ctx.stroke();
+            }
+          } else if (spec.kind === 'emoji') {
             ctx.drawImage(getEmojiSprite(spec.emoji), -r, -r, spec.size, spec.size);
-          } else if (brush.kind === 'egg') {
+          } else if (spec.kind === 'egg') {
             ctx.shadowColor = 'rgba(0,0,0,0.18)';
             ctx.shadowBlur = r * 0.15;
             ctx.shadowOffsetY = r * 0.06;
@@ -711,7 +732,7 @@
             ctx.ellipse(ox * r - yr * 0.35, oy * r - yr * 0.35, yr * 0.25, yr * 0.15, -0.6, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(255,255,255,0.8)';
             ctx.fill();
-          } else if (brush.kind === 'bubble') {
+          } else if (spec.kind === 'bubble') {
             const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
             grad.addColorStop(0, 'rgba(255,255,255,0.15)');
             grad.addColorStop(0.75, `hsla(${spec.hue}, 90%, 75%, 0.25)`);
@@ -1371,6 +1392,11 @@
                 sweep(ctx, { from: vary(110), to: 40, duration: 0.25, vol: 0.45 });
                 noiseBurst(ctx, { filter: 'lowpass', freq: 400, duration: 0.15, vol: 0.3 });
                 break;
+              case 'boing':
+                // Federndes "Boing" mit kleinem Nachwippen.
+                sweep(ctx, { type: 'triangle', from: vary(160), to: vary(520), duration: 0.16, vol: 0.18 });
+                sweep(ctx, { type: 'triangle', from: vary(420), to: vary(300), duration: 0.12, vol: 0.08, delay: 0.14 });
+                break;
               case 'zap':
                 sweep(ctx, { type: 'square', from: vary(1400), to: 200, duration: 0.18, vol: 0.05 });
                 break;
@@ -1526,6 +1552,19 @@
           const drawVersionRef = useRef(0); // zählt jede Änderung am Bild (für die Live-Erkennung im Duell)
 
           const profile = useMemo(() => profiles.find((p) => p.id === activeProfileId), [profiles, activeProfileId]);
+          // Freies Malen: wer einen Avatar gemalt hat, bekommt ihn als ersten Spaß-Pinsel ("Ich").
+          const avatarStampImage = useMemo(() => {
+            if (!profile?.avatarImage) return null;
+            const image = new Image();
+            image.src = profile.avatarImage;
+            return image;
+          }, [profile?.avatarImage]);
+          const stampBrushes = useMemo(
+            () => (avatarStampImage ? [createAvatarStampBrush(avatarStampImage), ...STAMP_BRUSHES] : STAMP_BRUSHES),
+            [avatarStampImage]
+          );
+          const activeStampBrush = stampBrushes.find((brush) => brush.id === stampBrushId) || stampBrushes[0];
+          const renderStampIcon = (brush, size) => (brush.kind === 'image' ? <ProfileAvatar profile={profile} size={size} /> : brush.icon);
           const currentTask = roundTasks[roundIndex] || null;
           const isApiKeyMissing = !openRouterApiKey.trim();
 
@@ -1655,7 +1694,7 @@
 
           useEffect(() => {
             if (!currentTask) return;
-            setAiImagePrompt(`Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil. Motiv: ${currentTask.prompt}. Behalte die Grundidee der Zeichnung bei.`);
+            setAiImagePrompt(`Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil. Motiv: ${currentTask.prompt}. Behalte die Grundidee und die Motive der Zeichnung bei und ergänze ein paar passende, liebevolle Details.`);
           }, [currentTask]);
 
           useEffect(() => {
@@ -1770,7 +1809,7 @@
             setFeedback('');
             setGeneratedImageUrl('');
             setErrorText('');
-            setAiImagePrompt('Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil. Behalte die Grundidee der Zeichnung und alle Motive bei.');
+            setAiImagePrompt('Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil. Behalte die Grundidee und die Motive der Zeichnung bei und ergänze ein paar passende, liebevolle Details.');
             setTool('stamp');
             setIsStampsOpen(false);
             undoStackRef.current = [];
@@ -1889,7 +1928,7 @@
           };
 
           const startStampStroke = (point) => {
-            const brush = STAMP_BRUSHES_BY_ID[stampBrushId] || STAMP_BRUSHES[0];
+            const brush = activeStampBrush;
             const scale = canvasScale();
             const size = stampSizeFromBrush(brushSize) * scale;
             const stroke = {
@@ -2373,7 +2412,7 @@
               setErrorText('');
 
               const imageDataUrl = getCanvasDataUrl();
-              const prompt = (aiImagePrompt || '').trim() || `Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil.${currentTask ? ` Motiv: ${currentTask.prompt}.` : ''} Behalte die Grundidee der Zeichnung bei.`;
+              const prompt = (aiImagePrompt || '').trim() || `Verwandle diese Kinderzeichnung in ein buntes, freundliches Bild im Kinderbuch-Stil.${currentTask ? ` Motiv: ${currentTask.prompt}.` : ''} Behalte die Grundidee und die Motive der Zeichnung bei und ergänze ein paar passende, liebevolle Details.`;
               const requestContent = [{ type: 'text', text: prompt }];
               if (includeSourceImageForAi) {
                 requestContent.push({ type: 'image_url', image_url: { url: imageDataUrl } });
@@ -3021,20 +3060,20 @@
                     title="Spaß-Pinsel"
                     className={`w-14 h-14 flex items-center justify-center rounded-xl text-3xl transition-all ${tool === 'stamp' ? 'bg-amber-400 shadow-md scale-105' : 'bg-white/95 hover:bg-amber-50 border-2 border-amber-200'}`}
                   >
-                    {(STAMP_BRUSHES_BY_ID[stampBrushId] || STAMP_BRUSHES[0]).icon}
+                    {renderStampIcon(activeStampBrush, 36)}
                   </button>
 
                   {isStampsOpen && (
                     <div className="absolute bottom-full mb-2 left-0">
                       <div className="bg-white/95 backdrop-blur-md p-3 rounded-2xl shadow-xl grid grid-cols-3 sm:grid-cols-4 gap-1 sm:gap-2 w-[min(340px,62vw)] border border-slate-200 animate-pop-in">
-                        {STAMP_BRUSHES.map((brush) => (
+                        {stampBrushes.map((brush) => (
                           <button
                             key={brush.id}
                             onClick={() => { setStampBrushId(brush.id); setTool('stamp'); setIsStampsOpen(false); playStampSound(brush.sound === 'rainbow' ? 'chime' : brush.sound); }}
                             className={`flex flex-col items-center justify-center rounded-xl py-2 transition-transform ${tool === 'stamp' && stampBrushId === brush.id ? 'bg-amber-100 ring-4 ring-amber-400 scale-105' : 'hover:bg-slate-100 hover:scale-105'}`}
                             title={brush.label}
                           >
-                            <span className="text-3xl leading-none">{brush.icon}</span>
+                            <span className="text-3xl leading-none h-8 flex items-center">{renderStampIcon(brush, 32)}</span>
                             <span className="text-[10px] font-bold text-slate-600 mt-1 leading-none">{brush.label}</span>
                           </button>
                         ))}
