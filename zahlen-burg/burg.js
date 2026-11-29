@@ -17,12 +17,36 @@
 
     var answer = '';
     var limit, stage, stones, tasks, changed, previous, roundProfile;
-    var rows = [[5], [3, 4], [0, 1, 2]];
-    var names = ['unten links', 'unten in der Mitte', 'unten rechts', 'in der zweiten Reihe links', 'in der zweiten Reihe rechts', 'ganz oben'];
+    var mode, puzzle, seen;
+    var classicRows = [[5], [3, 4], [0, 1, 2]];
+    var classicNames = ['unten links', 'unten in der Mitte', 'unten rechts', 'in der zweiten Reihe links', 'in der zweiten Reihe rechts', 'ganz oben'];
+
+    var rows, names;
+    function preview() {
+        mode = el('mode').value;
+        stage = 0;
+        rows = mode === 'classic' ? classicRows : mode === 'tower' ? [[9],[7,8],[4,5,6],[0,1,2,3]] : [[0,1,2,3,4,5]];
+        names = mode === 'classic' ? classicNames : mode === 'tower' ?
+            ['unten links','unten Mitte links','unten Mitte rechts','unten rechts','zweite Reihe links','zweite Reihe Mitte','zweite Reihe rechts','dritte Reihe links','dritte Reihe rechts','ganz oben'] :
+            ['innen oben','innen links','innen rechts','außen links','außen rechts','außen unten'];
+        el('wall').className = mode;
+        el('difficulty').hidden = mode === 'classic';
+        el('rule').textContent = mode === 'triangle' ? 'An jeder Seite gilt: Die beiden Zahlen innen ergeben die Zahl außen.' :
+            'Zwei Steine nebeneinander ergeben zusammen den Stein darüber.';
+        draw(mode === 'classic' ? wall(1,2,3) : mode === 'tower' ? [1,2,3,1,3,5,4,8,9,17] : [2,3,4,5,6,7], []);
+    }
+    el('mode').onchange = preview;
 
     function draw(values, blanks) {
         var board = el('wall');
         board.textContent = '';
+        if (mode === 'triangle') {
+            var outline = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            outline.setAttribute('viewBox', '0 0 300 200');
+            outline.setAttribute('aria-hidden', 'true');
+            outline.innerHTML = '<path d="M150 5 L255 154 H45 Z M97 81 L150 106 L203 81 M150 106 V154" fill="none" stroke="#87664b" stroke-width="3"/>';
+            board.appendChild(outline);
+        }
         rows.forEach(function (row) {
             var line = document.createElement('div');
             line.className = 'row';
@@ -31,7 +55,7 @@
                 var missing = blanks.indexOf(index);
                 brick.className = 'brick' + (missing === 0 ? ' active' : missing > 0 ? ' missing' : '');
                 brick.textContent = missing === 0 ? '?' : missing > 0 ? '·' : values[index];
-                if (stage === 3 && values === stones && missing < 0 && previous[index] !== values[index]) {
+                if (mode === 'classic' && stage === 3 && values === stones && missing < 0 && previous[index] !== values[index]) {
                     var before = document.createElement('small');
                     before.textContent = previous[index] + ' → ';
                     brick.prepend(before);
@@ -53,9 +77,9 @@
         document.body.classList.remove('playing');
         el('setup').hidden = false;
         el('play').hidden = true;
-        el('intro').textContent = 'Baue drei Zahlenmauern und hol dir eine Burgfahne!';
+        el('intro').textContent = 'Löse drei Aufgaben und hol dir eine Burgfahne!';
         el('progress').textContent = 'So geht’s';
-        draw(wall(1, 2, 3), []);
+        preview();
     }
 
     function newWall() {
@@ -68,9 +92,18 @@
     }
 
     function startStage() {
-        el('progress').textContent = 'Mauer ' + stage + ' von 3';
+        el('progress').textContent = (mode === 'triangle' ? 'Dreieck ' : 'Mauer ') + stage + ' von 3';
         el('title').textContent = ['Baue nach oben!', 'Finde den Grundstein!', 'Werde Mauerforscher!'][stage - 1];
-        if (stage < 3) {
+        if (mode !== 'classic') {
+            do {
+                puzzle = burgPuzzle(mode, limit, el('level').value === 'inverse', random);
+            } while (seen.indexOf(puzzle.values.join(',')) !== -1);
+            stones = puzzle.values;
+            seen.push(stones.join(','));
+            tasks = puzzle.steps.map(function (step) { return step[0]; });
+            el('title').textContent = mode === 'triangle' ? 'Fülle das Dreieck!' : 'Baue die hohe Mauer!';
+            el('prompt').textContent = el('rule').textContent;
+        } else if (stage < 3) {
             stones = newWall();
             if (stage === 1) tasks = [3, 4, 5];
             else tasks = random(1) ? [0, 4, 5] : [2, 3, 5];
@@ -98,10 +131,19 @@
 
     function hint() {
         var target = tasks[0];
+        if (mode !== 'classic') {
+            var step = puzzle.steps.find(function (s) { return s[0] === target; });
+            return 'Für das Fragezeichen rechne ' + stones[step[1]] + ' ' + step[2] + ' ' + stones[step[3]] + '.';
+        }
         if (target === 0) return 'Links stehen zusammen ' + stones[3] + '. Rechne ' + stones[3] + ' − ' + stones[1] + '.';
         if (target === 2) return 'Rechts stehen zusammen ' + stones[4] + '. Rechne ' + stones[4] + ' − ' + stones[1] + '.';
         var lower = target === 5 ? 3 : target - 3;
         return 'Schau unter das Fragezeichen. Wie viel ist ' + stones[lower] + ' + ' + stones[lower + 1] + '?';
+    }
+
+    function lastEquation() {
+        var step = puzzle.steps[puzzle.steps.length - 1];
+        return stones[step[1]] + ' ' + step[2] + ' ' + stones[step[3]] + ' = ' + stones[step[0]] + '.';
     }
 
     function finishWall() {
@@ -113,16 +155,16 @@
             try { localStorage.setItem(storageKey, String(count)); } catch (err) { /* Session still playable. */ }
             showCollection();
             el('title').textContent = flags[(count - 1) % flags.length] + ' Deine Burgfahne ist da!';
-            el('feedback').textContent = 'Unten ' + names[changed].replace('unten ', '') + ' wurde aus ' +
+            el('feedback').textContent = mode !== 'classic' ? lastEquation() : 'Unten ' + names[changed].replace('unten ', '') + ' wurde aus ' +
                 previous[changed] + ' eine ' + stones[changed] + '. Oben hattest du zuerst ' +
                 previous[3] + ' + ' + previous[4] + ' = ' + previous[5] + '. Jetzt hast du ' +
                 stones[3] + ' + ' + stones[4] + ' = ' + stones[5] + (changed === 1 ? '. Das sind 2 mehr.' : '. Das ist 1 mehr.');
             if (roundProfile) creditCoins();
         } else {
-            el('title').textContent = 'Deine Mauer steht!';
-            el('feedback').textContent = stones[3] + ' + ' + stones[4] + ' = ' + stones[5] + '. Der Deckstein passt.';
+            el('title').textContent = mode === 'triangle' ? 'Dein Dreieck ist fertig!' : 'Deine Mauer steht!';
+            el('feedback').textContent = mode !== 'classic' ? lastEquation() : stones[3] + ' + ' + stones[4] + ' = ' + stones[5] + '. Der Deckstein passt.';
         }
-        el('next').textContent = stage === 3 ? 'Noch eine Runde' : 'Nächste Mauer →';
+        el('next').textContent = stage === 3 ? 'Noch eine Runde' : 'Weiter →';
         el('next').hidden = false;
         el('next').focus({ preventScroll: true });
     }
@@ -165,6 +207,7 @@
         el('reward').hidden = true;
         document.body.classList.add('playing');
         limit = Number(selected);
+        seen = [];
         stage = 1;
         el('setup').hidden = true;
         el('play').hidden = false;

@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zahlen-Burg · LernKumpel</title>
-<link rel="stylesheet" href="burg.css?v=4">
+<link rel="stylesheet" href="../assets/lernkumpel.css">
+<link rel="stylesheet" href="burg.css?v=5">
 </head>
 <body>
 <header><a href="../index.html">← LernKumpel</a><button id="switch-profile" hidden title="Profil wechseln"></button><span id="collection" hidden></span><button id="fullscreen" type="button" hidden aria-pressed="false">⛶ Vollbild</button></header>
@@ -30,7 +31,7 @@
 <main id="game" hidden>
 <h1>Zahlen-Burg</h1>
 <p id="intro">Baue drei Zahlenmauern und hol dir eine Burgfahne!</p>
-<section class="castle" aria-label="Zahlenmauer">
+<section class="castle" aria-label="Rechenaufgabe">
 <div class="turret left" aria-hidden="true"><i></i></div>
 <div class="turret right" aria-hidden="true"><i></i></div>
 <div id="progress"></div>
@@ -38,7 +39,10 @@
 </section>
 <section class="panel">
 <div id="setup">
-<p>Zwei Steine nebeneinander ergeben zusammen den Stein darüber.</p>
+<label for="mode">Was möchtest du spielen?</label>
+<select id="mode"><option value="classic">Mauerforscher · 3 Reihen</option><option value="tower">Hohe Mauer · 4 Reihen</option><option value="triangle">Rechendreieck</option></select>
+<label id="difficulty" hidden>Aufgaben <select id="level"><option value="easy">Leicht · Plus</option><option value="inverse">Knifflig · Plus und Minus</option></select></label>
+<p id="rule"></p>
 <h2>Wie weit möchtest du rechnen?</h2>
 <div class="actions"><button data-limit="20">Bis 20</button><button data-limit="100">Bis 100</button></div>
 </div>
@@ -59,7 +63,8 @@
 <button id="next" hidden>Weiterbauen →</button>
 </div>
 </section></main>
-<script src="burg.js?v=4"></script>
+<script src="knobeln.js?v=5"></script>
+<script src="burg.js?v=5"></script>
 <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>

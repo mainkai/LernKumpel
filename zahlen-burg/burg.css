@@ -95,3 +95,15 @@ button:disabled { opacity:.55; cursor:default }
     .profile-sheet { margin:12px 8px }
     header { flex-wrap:wrap; gap:4px }
 }
+#setup label { display:block; margin:8px auto; font-weight:bold }
+#setup select { font:inherit; padding:8px 12px; border:2px solid #827cac; border-radius:12px; background:white }
+#rule { margin:10px auto }
+#wall.triangle { width:300px; max-width:100%; height:200px; background:#ffefdc; border-radius:14px }
+.triangle svg { position:absolute; inset:0; width:100%; height:100% }
+.triangle .brick { position:absolute; transform:translate(-50%,-50%); margin:0; width:48px; height:36px; font-size:1.2rem }
+.triangle .brick:nth-child(1) { left:50%; top:33% }
+.triangle .brick:nth-child(2) { left:36%; top:65% }
+.triangle .brick:nth-child(3) { left:64%; top:65% }
+.triangle .brick:nth-child(4) { left:17%; top:39% }
+.triangle .brick:nth-child(5) { left:83%; top:39% }
+.triangle .brick:nth-child(6) { left:50%; top:89% }
