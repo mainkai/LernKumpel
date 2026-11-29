@@ -74,18 +74,18 @@ function runGame(config) {
     byId('message').textContent = task.hint();
   };
   async function payout() {
+    if (paying) return;
+    const last = index === 5;
+    const amount = 8 + (last ? 10 : 0);
     paying = true;
     byId('advance').disabled = byId('switch-profile').disabled = true;
     try {
-      const db = firebase.firestore();
-      const ref = db.collection('global_profiles').doc(profile.id);
-      await db.runTransaction(async (tx) => {
-        const snapshot = await tx.get(ref);
-        tx.update(ref, { coins: snapshot.data().coins + 5 });
-      });
-      byId('message').textContent = task.success + ' 🪙 5 Münzen für ' + profile.name + '!';
-      byId('advance').textContent = 'Neue Runde';
-      byId('advance').onclick = menu;
+      await creditMathCoins(profile.id, amount);
+      byId('message').textContent = task.success + (last
+        ? ' 🪙 +8 und +10 Rundenbonus! Insgesamt 50 Münzen für ' + profile.name + '.'
+        : ' 🪙 +8 für ' + profile.name + '!');
+      byId('advance').textContent = last ? 'Neue Runde' : 'Weiter →';
+      byId('advance').onclick = last ? menu : next;
     } catch {
       byId('message').textContent = 'Die Münzen konnten nicht gutgeschrieben werden.';
       byId('advance').textContent = 'Gutschrift erneut versuchen';
@@ -110,7 +110,7 @@ function runGame(config) {
     byId('advance').hidden = false;
     byId('advance').textContent = last ? 'Neue Runde' : 'Weiter →';
     byId('advance').onclick = last ? menu : next;
-    if (last && profile) payout();
+    if (profile) payout();
     byId('advance').focus({ preventScroll: true });
   };
   document.addEventListener('keydown', (event) => {

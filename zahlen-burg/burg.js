@@ -15,6 +15,7 @@
         el('collection').textContent = '🚩 ' + count + (count === 1 ? ' Burgfahne' : ' Burgfahnen');
     }
 
+    var roundCoins, pendingStone = false, paying = false;
     var answer = '';
     var limit, stage, stones, tasks, changed, previous, roundProfile;
     var mode, puzzle, seen;
@@ -159,7 +160,6 @@
                 previous[changed] + ' eine ' + stones[changed] + '. Oben hattest du zuerst ' +
                 previous[3] + ' + ' + previous[4] + ' = ' + previous[5] + '. Jetzt hast du ' +
                 stones[3] + ' + ' + stones[4] + ' = ' + stones[5] + (changed === 1 ? '. Das sind 2 mehr.' : '. Das ist 1 mehr.');
-            if (roundProfile) creditCoins();
         } else {
             el('title').textContent = mode === 'triangle' ? 'Dein Dreieck ist fertig!' : 'Deine Mauer steht!';
             el('feedback').textContent = mode !== 'classic' ? lastEquation() : stones[3] + ' + ' + stones[4] + ' = ' + stones[5] + '. Der Deckstein passt.';
@@ -169,28 +169,33 @@
         el('next').focus({ preventScroll: true });
     }
 
-    function creditCoins() {
-        var reward = el('reward');
+    async function creditCoins() {
+        if (paying || !pendingStone) return;
+        paying = true;
+        var last = stage === 3 && tasks.length === 1;
+        var amount = 5 + (last ? 10 : 0);
+        el('feedback').textContent = '🪙 Münzen werden gutgeschrieben …';
         el('retry').hidden = true;
-        el('next').disabled = true;
         el('switch-profile').disabled = true;
-        reward.hidden = false;
-        reward.textContent = '6 Münzen werden gutgeschrieben …';
-        var db = firebase.firestore();
-        var profileRef = db.collection('global_profiles').doc(roundProfile.id);
-        db.runTransaction(async function (transaction) {
-            var profile = await transaction.get(profileRef);
-            transaction.update(profileRef, { coins: profile.data().coins + 6 });
-        }).then(function () {
-                reward.textContent = '🪙 6 Münzen für ' + roundProfile.name + '!';
-                el('switch-profile').disabled = false;
-                el('next').disabled = false;
-            }).catch(function () {
-                reward.textContent = 'Die Gutschrift hat nicht geklappt. Versuche es noch einmal.';
-                el('switch-profile').disabled = false;
-                el('next').disabled = false;
-                el('retry').hidden = false;
-            });
+        try {
+            await creditMathCoins(roundProfile.id, amount);
+        } catch (err) {
+            el('feedback').textContent = 'Die Gutschrift hat nicht geklappt.';
+            el('retry').hidden = false;
+            return;
+        } finally {
+            paying = false;
+            el('switch-profile').disabled = false;
+        }
+        pendingStone = false;
+        roundCoins += amount;
+        acceptAnswer();
+        if (last) {
+            el('reward').textContent = '🪙 +5 und +10 Rundenbonus! Insgesamt ' + roundCoins + ' Münzen.';
+            el('reward').hidden = false;
+        } else {
+            el('feedback').textContent += ' 🪙 +5';
+        }
     }
     el('retry').onclick = creditCoins;
 
@@ -207,6 +212,8 @@
         el('reward').hidden = true;
         document.body.classList.add('playing');
         limit = Number(selected);
+        pendingStone = false;
+        roundCoins = 0;
         seen = [];
         stage = 1;
         el('setup').hidden = true;
@@ -218,11 +225,14 @@
     el('hint').onclick = function () { el('feedback').textContent = hint(); };
 
     function enterKey(key) {
-        if (el('controls').hidden || el('play').hidden) return;
+        if (pendingStone || el('controls').hidden || el('play').hidden) return;
         if (key === 'check') {
             if (!answer) return;
             if (Number(answer) === stones[tasks[0]]) {
-                acceptAnswer();
+                if (roundProfile) {
+                    pendingStone = true;
+                    creditCoins();
+                } else acceptAnswer();
                 return;
             }
             el('feedback').textContent = 'Versuch es noch einmal. ' + hint();

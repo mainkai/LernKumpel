@@ -93,11 +93,11 @@ Ein Flappy-Bird für Rechen-Anfänger: Oben steht eine Aufgabe, und der Vogel fl
 
 [Zahlen-Burg spielen](./zahlen-burg/index.html)
 
-Eine Runde umfasst drei Aufgaben. Im Mauerforscher-Spiel entdecken Kinder, wie ein veränderter Grundstein die Mauer beeinflusst. Bei vierstöckigen Mauern und Rechendreiecken wählen sie zwischen Plusaufgaben und kniffligen Lücken, die sie mit Minus lösen. Sie wählen den Zahlenraum bis 20 oder bis 100. Tipps zeigen die passende Rechnung. Jede fertige Runde bringt eine lokale Burgfahne und mit einem verbundenen Zahlen-Safari-Profil zusätzlich 6 Münzen für das gemeinsame Guthaben. Gäste können ohne Münzen mitspielen.
+Eine Runde umfasst drei Aufgaben. Im Mauerforscher-Spiel entdecken Kinder, wie ein veränderter Grundstein die Mauer beeinflusst. Bei vierstöckigen Mauern und Rechendreiecken wählen sie zwischen Plusaufgaben und kniffligen Lücken, die sie mit Minus lösen. Sie wählen den Zahlenraum bis 20 oder bis 100. Tipps zeigen die passende Rechnung. Jede fertige Runde bringt eine lokale Burgfahne. Mit einem verbundenen Zahlen-Safari-Profil gibt es 5 Münzen pro richtig eingesetztem Stein und zusätzlich 10 für die fertige Runde. Gäste können ohne Münzen mitspielen.
 
 ### Fünf weitere Lernspiele für die 2. Klasse
 
-Alle fünf Spiele haben drei Schwierigkeitsstufen, Tipps und fünf Aufgaben pro Runde. Mit einem verknüpften Safari-Profil gibt es fünf Münzen pro fertiger Runde. Auch Gäste können mitspielen.
+Alle fünf Spiele haben drei Schwierigkeitsstufen, Tipps und fünf Aufgaben pro Runde. Mit einem verknüpften Safari-Profil gibt es 8 Münzen pro gelöster Aufgabe und 10 für den Rundenabschluss (50 insgesamt). Auch Gäste können mitspielen.
 
 | Spiel | Was Kinder üben |
 | --- | --- |
