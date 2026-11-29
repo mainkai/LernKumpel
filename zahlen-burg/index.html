@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zahlen-Burg · LernKumpel</title>
-<link rel="stylesheet" href="burg.css">
+<link rel="stylesheet" href="burg.css?v=2">
 </head>
 <body>
-<header><a href="../index.html">← LernKumpel</a><span id="collection"></span></header>
+<header><a href="../index.html">← LernKumpel</a><span id="collection"></span><button id="fullscreen" type="button" hidden aria-pressed="false">⛶ Vollbild</button></header>
 <main>
 <h1>Zahlen-Burg</h1>
 <p id="intro">Baue drei Zahlenmauern und hol dir eine Burgfahne!</p>
@@ -25,14 +25,18 @@
 </div>
 <div id="play" hidden>
 <h2 id="title"></h2><p id="prompt"></p>
-<form id="form">
-<label for="answer">Zahl für den Stein mit <b>?</b></label>
-<div class="actions"><input id="answer" inputmode="numeric" type="text" pattern="[0-9]*" maxlength="3" autocomplete="off" required><button>Prüfen</button></div>
+<div id="controls">
+<div id="keypad" role="group" aria-label="Ziffernblock für den markierten Stein">
+<button>1</button><button>2</button><button>3</button>
+<button>4</button><button>5</button><button>6</button>
+<button>7</button><button>8</button><button>9</button>
+<button data-key="erase" aria-label="Letzte Ziffer löschen">⌫</button><button>0</button><button data-key="check" aria-label="Antwort prüfen">Prüfen</button>
+</div>
 <button class="link" type="button" id="hint">💡 Tipp zeigen</button>
-</form>
+</div>
 <p id="feedback" role="status"></p>
 <button id="next" hidden>Weiterbauen →</button>
 </div>
 </section></main>
-<script src="burg.js"></script>
+<script src="burg.js?v=2"></script>
 </body></html>

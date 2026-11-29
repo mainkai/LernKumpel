@@ -15,6 +15,7 @@
         el('collection').textContent = '🚩 ' + count + (count === 1 ? ' Burgfahne' : ' Burgfahnen');
     }
 
+    var answer = '';
     var limit, stage, stones, tasks, changed, previousTop;
     var rows = [[5], [3, 4], [0, 1, 2]];
     var names = ['unten links', 'unten in der Mitte', 'unten rechts', 'in der zweiten Reihe links', 'in der zweiten Reihe rechts', 'ganz oben'];
@@ -30,6 +31,11 @@
                 var missing = blanks.indexOf(index);
                 brick.className = 'brick' + (missing === 0 ? ' active' : missing > 0 ? ' missing' : '');
                 brick.textContent = missing === 0 ? '?' : missing > 0 ? '·' : values[index];
+                if (missing === 0) {
+                    brick.id = 'active-stone';
+                    brick.tabIndex = -1;
+                    brick.setAttribute('role', 'status');
+                }
                 brick.setAttribute('aria-label', 'Stein ' + names[index] + ', ' + (missing < 0 ? values[index] : 'gesucht'));
                 line.appendChild(brick);
             });
@@ -38,6 +44,7 @@
     }
 
     function menu() {
+        document.body.classList.remove('playing');
         el('setup').hidden = false;
         el('play').hidden = true;
         el('intro').textContent = 'Baue drei Zahlenmauern und hol dir eine Burgfahne!';
@@ -73,15 +80,14 @@
                 ' ist um 1 gewachsen. Welche Zahl steht jetzt oben?';
         }
         el('next').hidden = true;
-        el('form').hidden = false;
+        el('controls').hidden = false;
         ask();
     }
 
     function ask() {
         draw(stones, tasks);
         el('feedback').textContent = '';
-        el('answer').value = '';
-        el('answer').focus();
+        answer = '';
     }
 
     function hint() {
@@ -94,7 +100,7 @@
 
     function finishWall() {
         draw(stones, []);
-        el('form').hidden = true;
+        el('controls').hidden = true;
         el('prompt').textContent = '';
         if (stage === 3) {
             count = Math.max(count, savedFlags()) + 1;
@@ -111,42 +117,92 @@
         }
         el('next').textContent = stage === 3 ? 'Noch eine Runde' : 'Nächste Mauer →';
         el('next').hidden = false;
-        el('next').focus();
+        el('next').focus({ preventScroll: true });
     }
 
     el('setup').addEventListener('click', function (event) {
         var selected = event.target.getAttribute('data-limit');
         if (!selected) return;
+        document.body.classList.add('playing');
         limit = Number(selected);
         stage = 1;
         el('setup').hidden = true;
         el('play').hidden = false;
         el('intro').textContent = 'Rechnen bis ' + limit;
         startStage();
+        window.scrollTo(0, 0);
     });
-    el('hint').onclick = function () { el('feedback').textContent = hint(); el('answer').focus(); };
-    el('form').onsubmit = function (event) {
-        event.preventDefault();
-        if (!tasks.length) return;
-        var input = el('answer');
-        if (!/^\d+$/.test(input.value) || Number(input.value) !== stones[tasks[0]]) {
+    el('hint').onclick = function () { el('feedback').textContent = hint(); };
+
+    function enterKey(key) {
+        if (el('controls').hidden || el('play').hidden) return;
+        if (key === 'check') {
+            if (!answer) return;
+            if (Number(answer) === stones[tasks[0]]) {
+                acceptAnswer();
+                return;
+            }
             el('feedback').textContent = 'Versuch es noch einmal. ' + hint();
-            input.focus();
-            input.select();
-            return;
+            answer = '';
+        } else if (key === 'erase') {
+            answer = answer.slice(0, -1);
+        } else if (answer.length < 3) {
+            answer = answer === '0' ? key : answer + key;
         }
+        var active = el('active-stone');
+        active.textContent = answer || '?';
+        active.setAttribute('aria-label', 'Stein ' + names[tasks[0]] + ', ' + (answer || 'gesucht'));
+    }
+
+    el('keypad').onclick = function (event) {
+        if (event.target.tagName === 'BUTTON') {
+            enterKey(event.target.getAttribute('data-key') || event.target.textContent);
+        }
+    };
+    document.addEventListener('keydown', function (event) {
+        if (el('play').hidden || el('controls').hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+        var key = event.key;
+        if (/^[0-9]$/.test(key)) {
+            el('active-stone').focus({ preventScroll: true });
+            enterKey(key);
+        }
+        else if (key === 'Backspace') enterKey('erase');
+        else if (key === 'Enter' && !event.target.closest('button, a')) enterKey('check');
+        else return;
+        event.preventDefault();
+    });
+
+    function acceptAnswer() {
         tasks.shift();
         if (tasks.length) {
             ask();
             el('prompt').textContent = 'Welche Zahl gehört auf den nächsten Stein?';
             el('feedback').textContent = 'Richtig! Dein Stein sitzt.';
         } else finishWall();
-    };
+    }
     el('next').onclick = function () {
         if (stage === 3) { menu(); el('setup').querySelector('button').focus(); }
         else { stage++; startStage(); }
     };
 
+    var root = document.documentElement;
+    var fullButton = el('fullscreen');
+    var requestFull = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (requestFull && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+        fullButton.hidden = false;
+        function syncFullscreen() {
+            var active = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            fullButton.setAttribute('aria-pressed', String(active));
+            fullButton.textContent = active ? '⛶ Beenden' : '⛶ Vollbild';
+        }
+        document.addEventListener('fullscreenchange', syncFullscreen);
+        document.addEventListener('webkitfullscreenchange', syncFullscreen);
+        fullButton.onclick = function () {
+            var active = document.fullscreenElement || document.webkitFullscreenElement;
+            var result = active ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : requestFull.call(root);
+            if (result && result.catch) result.catch(syncFullscreen);
+        };
+    }
     count = savedFlags();
     showCollection();
     menu();

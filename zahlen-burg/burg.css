@@ -32,3 +32,38 @@ input { width:5em; text-align:center; border:2px solid #827cac; font-weight:bold
 :focus-visible { outline:3px solid #007880; outline-offset:2px }
 #feedback { color:#304b6a; margin-bottom:0 }
 #next { margin-top:12px }
+#fullscreen { color:#374666; background:#fff; border:1px solid #bdc8dc; font-size:.92rem; padding:6px 12px }
+#keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; max-width:292px; margin:auto }
+#keypad button { background:#f0effa; color:#302c70; border-color:#cbc8e4; padding:6px; font-size:1.28rem }
+#keypad button:hover { background:#e4e2f5 }
+#keypad button[data-key="check"] { background:#48459c; color:white; font-size:1rem; border-color:#302c70 }
+.playing header { padding-top:6px; padding-bottom:6px }
+.playing h1 { font-size:2rem; margin:0 }
+.playing #intro { font-size:.9rem; margin:0 }
+.playing .castle { margin-top:8px; padding:8px 0 12px }
+.playing .panel { padding:12px }
+.playing #feedback { min-height:2.9em; margin:0 }
+@media (min-width:680px) and (orientation:landscape) {
+    .playing main { max-width:980px; display:grid; grid-template-columns:1fr 1fr; align-items:stretch }
+    .playing h1,.playing #intro { grid-column:1/-1 }
+    .playing .castle,.playing .panel { margin-top:12px }
+    .playing .castle { display:flex; flex-direction:column; justify-content:center; border-radius:24px 0 0 24px }
+    .playing .panel { border:2px solid #becedc; border-left:0; border-radius:0 24px 24px 0 }
+}
+@media (max-height:740px) {
+    .playing h1 { font-size:1.45rem }
+    .playing .brick { height:45px }
+    .playing #wall { margin-top:4px }
+    .playing #prompt { margin:3px 0 8px }
+}
+@media (max-width:380px) {
+    header { padding-left:8px; padding-right:8px }
+    header a, header span, #fullscreen { font-size:.8rem }
+}
+@media (min-width:680px) and (orientation:landscape) and (max-height:600px) {
+    .playing main { margin-bottom:0 }
+    .playing #intro { display:none }
+    .playing .panel,.playing .castle { margin-top:6px }
+    .playing #keypad { gap:4px }
+    .playing .link { margin-top:0 }
+}
