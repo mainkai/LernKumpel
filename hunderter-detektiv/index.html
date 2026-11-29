@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hunderter-Detektiv · LernKumpel</title>
+    <link rel="stylesheet" href="../assets/lernkumpel.css" />
+    <link rel="stylesheet" href="../zahlen-burg/burg.css?v=5" />
+    <link rel="stylesheet" href="../assets/lernspiele.css" />
+  </head>
+  <body style="--accent: #175e51">
+    <header>
+      <a href="../index.html">← LernKumpel</a
+      ><button id="switch-profile" hidden title="Profil wechseln"></button><span id="collection" hidden></span
+      ><button id="fullscreen" type="button" hidden aria-pressed="false">⛶ Vollbild</button>
+    </header>
+    <section id="profiles" class="profile-sheet">
+      <div id="choose">
+        <h1>Wer spielt gerade?</h1>
+        <p id="profile-info" role="status">Safari-Profile werden geladen …</p>
+        <div id="cards"></div>
+        <button id="add" hidden>＋ Neuen Spieler hinzufügen</button>
+      </div>
+      <form id="create" hidden>
+        <h1>Wer bist du?</h1>
+        <p>Wenn du schon auf einem anderen Gerät gespielt hast, benutze genau denselben Namen!</p>
+        <label for="player-name">Dein Name</label>
+        <input id="player-name" maxlength="12" placeholder="z. B. Leo" required />
+        <fieldset>
+          <legend>Wähle dein Tier</legend>
+          <div id="animals"></div>
+        </fieldset>
+        <p id="save-info" role="status"></p>
+        <button id="save" disabled>Start!</button>
+        <button id="cancel" class="link" type="button">Abbrechen</button>
+      </form>
+      <button id="guest" class="link">Als Gast ohne Münzen spielen</button>
+    </section>
+    <main id="game" hidden>
+      <h1>🔎 Hunderter-Detektiv</h1>
+      <section id="menu" class="sheet">
+        <p>Folge Zahlenspuren, ergänze Tafelstücke und hüpfe über den Zahlenstrahl.</p>
+        <div id="settings"></div>
+        <button id="start">Los geht’s</button>
+      </section>
+      <section id="round" class="sheet" hidden>
+        <p id="progress"></p>
+        <h2 id="question"></h2>
+        <div id="scene"></div>
+        <div id="entry"></div>
+        <div class="actions">
+          <button id="help" class="link">💡 Tipp</button><button id="check">Prüfen</button>
+        </div>
+        <p id="message" role="status"></p>
+        <button id="advance" hidden>Weiter →</button>
+      </section>
+    </main>
+    <script src="../assets/lernspiele.js"></script>
+    <script src="spiel.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
+    <script defer src="../zahlen-burg/profiles.js?v=4"></script>
+  </body>
+</html>
