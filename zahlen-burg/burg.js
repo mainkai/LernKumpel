@@ -1,0 +1,153 @@
+(function () {
+    'use strict';
+    function el(id) { return document.getElementById(id); }
+    function random(max) { return Math.floor(Math.random() * (max + 1)); }
+    function wall(a, b, c) { return [a, b, c, a + b, b + c, a + 2 * b + c]; }
+
+    var flags = ['🚩', '🏁', '🎏', '🏳️‍🌈'];
+    var storageKey = 'lernkumpel.zahlenBurg.fahnen';
+    var count = 0;
+    function savedFlags() {
+        try { return Math.max(0, parseInt(localStorage.getItem(storageKey), 10) || 0); }
+        catch (err) { return 0; }
+    }
+    function showCollection() {
+        el('collection').textContent = '🚩 ' + count + (count === 1 ? ' Burgfahne' : ' Burgfahnen');
+    }
+
+    var limit, stage, stones, tasks, changed, previousTop;
+    var rows = [[5], [3, 4], [0, 1, 2]];
+    var names = ['unten links', 'unten in der Mitte', 'unten rechts', 'in der zweiten Reihe links', 'in der zweiten Reihe rechts', 'ganz oben'];
+
+    function draw(values, blanks) {
+        var board = el('wall');
+        board.textContent = '';
+        rows.forEach(function (row) {
+            var line = document.createElement('div');
+            line.className = 'row';
+            row.forEach(function (index) {
+                var brick = document.createElement('span');
+                var missing = blanks.indexOf(index);
+                brick.className = 'brick' + (missing === 0 ? ' active' : missing > 0 ? ' missing' : '');
+                brick.textContent = missing === 0 ? '?' : missing > 0 ? '·' : values[index];
+                brick.setAttribute('aria-label', 'Stein ' + names[index] + ', ' + (missing < 0 ? values[index] : 'gesucht'));
+                line.appendChild(brick);
+            });
+            board.appendChild(line);
+        });
+    }
+
+    function menu() {
+        el('setup').hidden = false;
+        el('play').hidden = true;
+        el('intro').textContent = 'Baue drei Zahlenmauern und hol dir eine Burgfahne!';
+        el('progress').textContent = 'So geht’s';
+        draw(wall(1, 2, 3), []);
+    }
+
+    function newWall() {
+        // Leave room for the explorer challenge to increase the middle stone.
+        var max = limit - 2;
+        var b = 1 + random(Math.floor(max / 3) - 1);
+        var a = random(max - 2 * b);
+        var c = random(max - 2 * b - a);
+        return wall(a, b, c);
+    }
+
+    function startStage() {
+        el('progress').textContent = 'Mauer ' + stage + ' von 3';
+        el('title').textContent = ['Baue nach oben!', 'Finde den Grundstein!', 'Werde Mauerforscher!'][stage - 1];
+        if (stage < 3) {
+            stones = newWall();
+            if (stage === 1) tasks = [3, 4, 5];
+            else tasks = random(1) ? [0, 4, 5] : [2, 3, 5];
+            el('prompt').textContent = stage === 1 ? 'Zähle die beiden Steine unter dem Fragezeichen zusammen.' :
+                'Welche Zahl fehlt unten? Der Stein darüber hilft dir.';
+        } else {
+            previousTop = stones[5];
+            changed = random(2);
+            stones[changed]++;
+            stones = wall(stones[0], stones[1], stones[2]);
+            tasks = [5];
+            el('prompt').textContent = 'Eben stand oben ' + previousTop + '. Der Stein ' + names[changed] +
+                ' ist um 1 gewachsen. Welche Zahl steht jetzt oben?';
+        }
+        el('next').hidden = true;
+        el('form').hidden = false;
+        ask();
+    }
+
+    function ask() {
+        draw(stones, tasks);
+        el('feedback').textContent = '';
+        el('answer').value = '';
+        el('answer').focus();
+    }
+
+    function hint() {
+        var target = tasks[0];
+        if (target === 0) return 'Links stehen zusammen ' + stones[3] + '. Rechne ' + stones[3] + ' − ' + stones[1] + '.';
+        if (target === 2) return 'Rechts stehen zusammen ' + stones[4] + '. Rechne ' + stones[4] + ' − ' + stones[1] + '.';
+        var lower = target === 5 ? 3 : target - 3;
+        return 'Schau unter das Fragezeichen. Wie viel ist ' + stones[lower] + ' + ' + stones[lower + 1] + '?';
+    }
+
+    function finishWall() {
+        draw(stones, []);
+        el('form').hidden = true;
+        el('prompt').textContent = '';
+        if (stage === 3) {
+            count = Math.max(count, savedFlags()) + 1;
+            try { localStorage.setItem(storageKey, String(count)); } catch (err) { /* Session still playable. */ }
+            showCollection();
+            el('title').textContent = flags[(count - 1) % flags.length] + ' Deine Burgfahne ist da!';
+            el('feedback').textContent = (changed === 1 ?
+                'Der Mittelstein zählt in beiden Steinen darüber mit. Oben sind es deshalb 2 mehr' :
+                'Der Eckstein zählt in einem Stein darüber mit. Oben ist es deshalb 1 mehr') +
+                ' (' + previousTop + ' → ' + stones[5] + ').';
+        } else {
+            el('title').textContent = 'Deine Mauer steht!';
+            el('feedback').textContent = stones[3] + ' + ' + stones[4] + ' = ' + stones[5] + '. Der Deckstein passt.';
+        }
+        el('next').textContent = stage === 3 ? 'Noch eine Runde' : 'Nächste Mauer →';
+        el('next').hidden = false;
+        el('next').focus();
+    }
+
+    el('setup').addEventListener('click', function (event) {
+        var selected = event.target.getAttribute('data-limit');
+        if (!selected) return;
+        limit = Number(selected);
+        stage = 1;
+        el('setup').hidden = true;
+        el('play').hidden = false;
+        el('intro').textContent = 'Rechnen bis ' + limit;
+        startStage();
+    });
+    el('hint').onclick = function () { el('feedback').textContent = hint(); el('answer').focus(); };
+    el('form').onsubmit = function (event) {
+        event.preventDefault();
+        if (!tasks.length) return;
+        var input = el('answer');
+        if (!/^\d+$/.test(input.value) || Number(input.value) !== stones[tasks[0]]) {
+            el('feedback').textContent = 'Versuch es noch einmal. ' + hint();
+            input.focus();
+            input.select();
+            return;
+        }
+        tasks.shift();
+        if (tasks.length) {
+            ask();
+            el('prompt').textContent = 'Welche Zahl gehört auf den nächsten Stein?';
+            el('feedback').textContent = 'Richtig! Dein Stein sitzt.';
+        } else finishWall();
+    };
+    el('next').onclick = function () {
+        if (stage === 3) { menu(); el('setup').querySelector('button').focus(); }
+        else { stage++; startStage(); }
+    };
+
+    count = savedFlags();
+    showCollection();
+    menu();
+})();

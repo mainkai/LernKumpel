@@ -89,6 +89,12 @@ Ein Flappy-Bird für Rechen-Anfänger: Oben steht eine Aufgabe, und der Vogel fl
 - 🪙 **Belohnung:** 2 Münzen pro richtigem Tor, +10 für eine ganze Runde, Rekord pro Stufe.
 - 📱 **Alte Handys:** Reines ES5 + Canvas, ohne React/Babel/Tailwind - startet sofort.
 
+### 6. Zahlen-Burg (Zahlenmauern für die 2. Klasse)
+
+[Zahlen-Burg spielen](./zahlen-burg/index.html)
+
+In drei Mauern pro Runde üben Kinder Addition, fehlende Summanden und die Wirkung eines veränderten Grundsteins. Sie wählen den Zahlenraum bis 20 oder bis 100. Tipps zeigen die passende Rechnung. Jede fertige Runde bringt eine Burgfahne, die der Browser auf diesem Gerät speichert.
+
 ## 🚀 Geplante Apps (Roadmap)
 
 - Weitere Lern-Abenteuer folgen.

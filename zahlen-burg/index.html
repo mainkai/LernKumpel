@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zahlen-Burg · LernKumpel</title>
+<link rel="stylesheet" href="burg.css">
+</head>
+<body>
+<header><a href="../index.html">← LernKumpel</a><span id="collection"></span></header>
+<main>
+<h1>Zahlen-Burg</h1>
+<p id="intro">Baue drei Zahlenmauern und hol dir eine Burgfahne!</p>
+<section class="castle" aria-label="Zahlenmauer">
+<div class="turret left" aria-hidden="true"><i></i></div>
+<div class="turret right" aria-hidden="true"><i></i></div>
+<div id="progress"></div>
+<div id="wall"></div>
+</section>
+<section class="panel">
+<div id="setup">
+<p>Zwei Steine nebeneinander ergeben zusammen den Stein darüber.</p>
+<h2>Wie weit möchtest du rechnen?</h2>
+<div class="actions"><button data-limit="20">Bis 20</button><button data-limit="100">Bis 100</button></div>
+</div>
+<div id="play" hidden>
+<h2 id="title"></h2><p id="prompt"></p>
+<form id="form">
+<label for="answer">Zahl für den Stein mit <b>?</b></label>
+<div class="actions"><input id="answer" inputmode="numeric" type="text" pattern="[0-9]*" maxlength="3" autocomplete="off" required><button>Prüfen</button></div>
+<button class="link" type="button" id="hint">💡 Tipp zeigen</button>
+</form>
+<p id="feedback" role="status"></p>
+<button id="next" hidden>Weiterbauen →</button>
+</div>
+</section></main>
+<script src="burg.js"></script>
+</body></html>
