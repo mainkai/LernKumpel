@@ -67,3 +67,11 @@ input { width:5em; text-align:center; border:2px solid #827cac; font-weight:bold
     .playing #keypad { gap:4px }
     .playing .link { margin-top:0 }
 }
+#setup label { display:block; margin-bottom:4px }
+#profile { font:inherit; max-width:100%; padding:8px 12px; color:#293858; background:#fff; border:2px solid #827cac; border-radius:12px }
+#profile-info,#link-profile { font-size:.92rem }
+#link-profile { display:inline-block; margin-bottom:12px; text-decoration:underline }
+#reward { color:#715117; margin:4px 0 }
+button:disabled { opacity:.55; cursor:default }
+.brick.changed { display:flex; align-items:center; justify-content:center; gap:3px; color:#34432d; background:#e5efd5; border-color:#91aa70; font-size:1.4rem }
+.brick.changed small { font-size:.8rem; font-weight:600 }

@@ -93,7 +93,7 @@ Ein Flappy-Bird für Rechen-Anfänger: Oben steht eine Aufgabe, und der Vogel fl
 
 [Zahlen-Burg spielen](./zahlen-burg/index.html)
 
-In drei Mauern pro Runde üben Kinder Addition, fehlende Summanden und die Wirkung eines veränderten Grundsteins. Sie wählen den Zahlenraum bis 20 oder bis 100. Tipps zeigen die passende Rechnung. Jede fertige Runde bringt eine Burgfahne, die der Browser auf diesem Gerät speichert.
+In drei Mauern pro Runde üben Kinder Addition, fehlende Summanden und die Wirkung eines veränderten Grundsteins. Sie wählen den Zahlenraum bis 20 oder bis 100. Tipps zeigen die passende Rechnung. Jede fertige Runde bringt eine lokale Burgfahne und mit einem verbundenen Zahlen-Safari-Profil zusätzlich 6 Münzen für das gemeinsame Guthaben. Gäste können ohne Münzen mitspielen.
 
 ## 🚀 Geplante Apps (Roadmap)
 

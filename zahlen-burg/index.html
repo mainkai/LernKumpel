@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zahlen-Burg · LernKumpel</title>
-<link rel="stylesheet" href="burg.css?v=2">
+<link rel="stylesheet" href="burg.css?v=3">
 </head>
 <body>
 <header><a href="../index.html">← LernKumpel</a><span id="collection"></span><button id="fullscreen" type="button" hidden aria-pressed="false">⛶ Vollbild</button></header>
@@ -20,8 +20,12 @@
 <section class="panel">
 <div id="setup">
 <p>Zwei Steine nebeneinander ergeben zusammen den Stein darüber.</p>
+<label for="profile">Wer spielt?</label>
+<select id="profile"><option value="" disabled selected>Profil auswählen</option><option value="guest">Gast · ohne Münzen</option></select>
+<p id="profile-info" role="status">Safari-Profile werden geladen …</p>
+<a id="link-profile" href="../zahlen-safari/" hidden>Profil in der Zahlen-Safari verbinden</a>
 <h2>Wie weit möchtest du rechnen?</h2>
-<div class="actions"><button data-limit="20">Bis 20</button><button data-limit="100">Bis 100</button></div>
+<div class="actions"><button disabled data-limit="20">Bis 20</button><button disabled data-limit="100">Bis 100</button></div>
 </div>
 <div id="play" hidden>
 <h2 id="title"></h2><p id="prompt"></p>
@@ -35,8 +39,14 @@
 <button class="link" type="button" id="hint">💡 Tipp zeigen</button>
 </div>
 <p id="feedback" role="status"></p>
+<p id="reward" role="status" hidden></p>
+<button id="retry" hidden>Gutschrift erneut versuchen</button>
 <button id="next" hidden>Weiterbauen →</button>
 </div>
 </section></main>
-<script src="burg.js?v=2"></script>
+<script src="burg.js?v=3"></script>
+<script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
+<script defer src="profiles.js?v=3"></script>
 </body></html>
