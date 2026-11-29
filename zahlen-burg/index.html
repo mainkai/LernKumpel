@@ -4,11 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zahlen-Burg · LernKumpel</title>
-<link rel="stylesheet" href="burg.css?v=3">
+<link rel="stylesheet" href="burg.css?v=4">
 </head>
 <body>
-<header><a href="../index.html">← LernKumpel</a><span id="collection"></span><button id="fullscreen" type="button" hidden aria-pressed="false">⛶ Vollbild</button></header>
-<main>
+<header><a href="../index.html">← LernKumpel</a><button id="switch-profile" hidden title="Profil wechseln"></button><span id="collection" hidden></span><button id="fullscreen" type="button" hidden aria-pressed="false">⛶ Vollbild</button></header>
+<section id="profiles" class="profile-sheet">
+<div id="choose">
+<h1>Wer spielt gerade?</h1>
+<p id="profile-info" role="status">Safari-Profile werden geladen …</p>
+<div id="cards"></div>
+<button id="add" hidden>＋ Neuen Spieler hinzufügen</button>
+</div>
+<form id="create" hidden>
+<h1>Wer bist du?</h1>
+<p>Wenn du schon auf einem anderen Gerät gespielt hast, benutze genau denselben Namen!</p>
+<label for="player-name">Dein Name</label>
+<input id="player-name" maxlength="12" placeholder="z. B. Leo" required>
+<fieldset><legend>Wähle dein Tier</legend><div id="animals"></div></fieldset>
+<p id="save-info" role="status"></p>
+<button id="save" disabled>Start!</button>
+<button id="cancel" class="link" type="button">Abbrechen</button>
+</form>
+<button id="guest" class="link">Als Gast ohne Münzen spielen</button>
+</section>
+<main id="game" hidden>
 <h1>Zahlen-Burg</h1>
 <p id="intro">Baue drei Zahlenmauern und hol dir eine Burgfahne!</p>
 <section class="castle" aria-label="Zahlenmauer">
@@ -20,12 +39,8 @@
 <section class="panel">
 <div id="setup">
 <p>Zwei Steine nebeneinander ergeben zusammen den Stein darüber.</p>
-<label for="profile">Wer spielt?</label>
-<select id="profile"><option value="" disabled selected>Profil auswählen</option><option value="guest">Gast · ohne Münzen</option></select>
-<p id="profile-info" role="status">Safari-Profile werden geladen …</p>
-<a id="link-profile" href="../zahlen-safari/" hidden>Profil in der Zahlen-Safari verbinden</a>
 <h2>Wie weit möchtest du rechnen?</h2>
-<div class="actions"><button disabled data-limit="20">Bis 20</button><button disabled data-limit="100">Bis 100</button></div>
+<div class="actions"><button data-limit="20">Bis 20</button><button data-limit="100">Bis 100</button></div>
 </div>
 <div id="play" hidden>
 <h2 id="title"></h2><p id="prompt"></p>
@@ -44,9 +59,9 @@
 <button id="next" hidden>Weiterbauen →</button>
 </div>
 </section></main>
-<script src="burg.js?v=3"></script>
+<script src="burg.js?v=4"></script>
 <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
-<script defer src="profiles.js?v=3"></script>
+<script defer src="profiles.js?v=4"></script>
 </body></html>

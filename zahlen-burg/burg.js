@@ -131,6 +131,7 @@
         var reward = el('reward');
         el('retry').hidden = true;
         el('next').disabled = true;
+        el('switch-profile').disabled = true;
         reward.hidden = false;
         reward.textContent = '6 Münzen werden gutgeschrieben …';
         var db = firebase.firestore();
@@ -140,27 +141,26 @@
             transaction.update(profileRef, { coins: profile.data().coins + 6 });
         }).then(function () {
                 reward.textContent = '🪙 6 Münzen für ' + roundProfile.name + '!';
+                el('switch-profile').disabled = false;
                 el('next').disabled = false;
             }).catch(function () {
                 reward.textContent = 'Die Gutschrift hat nicht geklappt. Versuche es noch einmal.';
+                el('switch-profile').disabled = false;
                 el('next').disabled = false;
                 el('retry').hidden = false;
             });
     }
     el('retry').onclick = creditCoins;
 
-    function selectProfile() {
-        var picker = el('profile');
-        var ready = !!picker.value;
-        el('setup').querySelectorAll('[data-limit]').forEach(function (button) { button.disabled = !ready; });
-    }
-    el('profile').onchange = selectProfile;
-
+    document.addEventListener('burg-profile', function (event) {
+        roundProfile = event.detail;
+        el('game').hidden = false;
+        menu();
+        el('setup').querySelector('button').focus({ preventScroll: true });
+    });
     el('setup').addEventListener('click', function (event) {
         var selected = event.target.getAttribute('data-limit');
-        if (!selected || !el('profile').value) return;
-        var option = el('profile').selectedOptions[0];
-        roundProfile = option.dataset.id ? { id: option.dataset.id, name: option.dataset.name } : null;
+        if (!selected) return;
         el('retry').hidden = true;
         el('reward').hidden = true;
         document.body.classList.add('playing');
@@ -200,7 +200,7 @@
         }
     };
     document.addEventListener('keydown', function (event) {
-        if (el('play').hidden || el('controls').hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (el('game').hidden || el('play').hidden || el('controls').hidden || event.ctrlKey || event.metaKey || event.altKey) return;
         var key = event.key;
         if (/^[0-9]$/.test(key)) {
             el('active-stone').focus({ preventScroll: true });
@@ -221,7 +221,7 @@
         } else finishWall();
     }
     el('next').onclick = function () {
-        if (stage === 3) { menu(); el('profile').focus({ preventScroll: true }); }
+        if (stage === 3) { menu(); el('setup').querySelector('button').focus({ preventScroll: true }); }
         else { stage++; startStage(); }
     };
 
