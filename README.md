@@ -107,6 +107,12 @@ Alle fünf Spiele haben drei Schwierigkeitsstufen, Tipps und fünf Aufgaben pro 
 | [Münz-Markt](./muenz-markt/) | Euro und Cent passend legen und Wechselgeld zu zehn Euro herausgeben |
 | [Zahlen-Waage](./zahlen-waage/) | Verdoppeln, Halbieren, Ergänzen zum Zehner oder zur Hundert und fehlende Zahlen finden |
 
+### Wörterwurm
+
+[Wörterwurm spielen](./woerterwurm/)
+
+Auf einem 4×4-Feld verbinden Kinder benachbarte Buchstaben durch Antippen oder Wischen, auch diagonal. Die Wortjagd gibt Bild- und Texträtsel vor, die der Browser auf Wunsch vorliest. In der freien Suche zählt jede eigene Entdeckung aus dem Kinderwortschatz. Fünf verschiedene Wörter beenden die Runde. Mit Safari-Profil gibt es pro Wort 8 Münzen und zusätzlich 10 für die fertige Runde. Funde bleiben im lokalen Wörterbuch für das jeweilige Profil.
+
 ## 🚀 Geplante Apps (Roadmap)
 
 - Weitere Lern-Abenteuer folgen.
