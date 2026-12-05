@@ -843,14 +843,15 @@
 
         // --- MAL-DUELL (2 Spieler, ein Gerät) ---
         // Abwechselnd an einem Tablet: Jedes Kind bekommt ein eigenes Motiv aus seiner Stufe,
-        // die KI rät live mit (wie bei Montagsmaler). Wer schneller erkannt wird, gewinnt die Runde.
+        // die KI rät live mit (wie bei Montagsmaler). Die kürzere gewertete Zeit gewinnt die Runde.
         // Eigene Stufen pro Kind gleichen Alters-/Könnensunterschiede aus.
         const DUEL_ROUNDS = 3;
         const DUEL_TURN_SECONDS = 60;
-        // Erkannt = das Ziel ist die Top-Antwort UND hat mindestens diese Wahrscheinlichkeit.
-        // Liegt das Ziel vorn, aber darunter, sagt die KI "Vielleicht sehe ich ..., aber ich bin mir noch nicht sicher".
-        // Im Test war 0,4 eher zu leicht; die Top 3 stehen im Spiel und in der Konsole, falls nachjustiert werden muss.
-        const DUEL_TARGET_MIN_PROB = 0.5;
+        const DUEL_NO_EMOJI_SECONDS = 10;
+        const DUEL_WRITING_PENALTY_SECONDS = 10;
+        const DUEL_WRITING_STRIKE_PROB = 0.98;
+        const DUEL_DEFAULT_CONFIDENCE = 50;
+        const DUEL_MAX_CONFIDENCE = 95;
         const DUEL_CHEAT_MIN_PROB = 0.6; // geschriebene Wörter statt Bild zählen nicht
         const DUEL_COINS_PLAY = 3;     // fürs Mitmachen, damit auch Verlierer etwas bekommen
         const DUEL_COINS_PER_HIT = 5;
@@ -872,7 +873,62 @@
           { key: 'mittel', label: 'Mittel', symbol: '🟡', hint: 'Tiere, Fahrzeuge', maxPoints: 150 },
           { key: 'schwer', label: 'Schwer', symbol: '🔴', hint: 'Katze mit Sonnenbrille', maxPoints: 200 }
         ];
-        const DUEL_TASKS = DRAW_TASKS
+        const DUEL_TASKS = DRAW_TASKS.concat([
+            { prompt: 'eine Socke', emoji: '🧦', maxPoints: 100 },
+            { prompt: 'eine Mütze', emoji: '🧢', maxPoints: 100 },
+            { prompt: 'eine Palme', emoji: '🌴', maxPoints: 100 },
+            { prompt: 'einen Knochen', emoji: '🦴', maxPoints: 100 },
+            { prompt: 'eine Gabel', emoji: '🍴', maxPoints: 100 },
+            { prompt: 'einen Kamm', emoji: '🪮', maxPoints: 100 },
+            { prompt: 'ein Blatt', emoji: '🍃', maxPoints: 100 },
+            { prompt: 'eine Feder', emoji: '🪶', maxPoints: 100 },
+            { prompt: 'einen Magneten', emoji: '🧲', maxPoints: 100 },
+            { prompt: 'einen Ring', emoji: '💍', maxPoints: 100 },
+            { prompt: 'eine Flasche', emoji: '🍾', maxPoints: 100 },
+            { prompt: 'einen Würfel', emoji: '🎲', maxPoints: 100 },
+            { prompt: 'einen Handschuh', emoji: '🧤', maxPoints: 100 },
+            { prompt: 'eine Hose', emoji: '👖', maxPoints: 100 },
+            { prompt: 'eine Batterie', emoji: '🔋', maxPoints: 100 },
+            { prompt: 'einen Briefumschlag', emoji: '✉️', maxPoints: 100 },
+            { prompt: 'ein Stück Käse', emoji: '🧀', maxPoints: 100 },
+            { prompt: 'eine Wassermelone', emoji: '🍉', maxPoints: 100 },
+            { prompt: 'ein Akkordeon', emoji: '🪗', maxPoints: 150 },
+            { prompt: 'ein Kanu mit Paddel', emoji: '🛶', maxPoints: 150 },
+            { prompt: 'einen Leuchter mit drei Kerzen', emoji: '🕯️🕯️🕯️', maxPoints: 150 },
+            { prompt: 'einen Einkaufswagen', emoji: '🛒', maxPoints: 150 },
+            { prompt: 'einen Roller', emoji: '🛴', maxPoints: 150 },
+            { prompt: 'eine Geige', emoji: '🎻', maxPoints: 150 },
+            { prompt: 'einen Drachen an einer Schnur', emoji: '🪁', maxPoints: 150 },
+            { prompt: 'einen Rollstuhl', emoji: '🦽', maxPoints: 150 },
+            { prompt: 'einen Rucksack', emoji: '🎒', maxPoints: 150 },
+            { prompt: 'einen Toaster', emoji: '🍞', maxPoints: 150 },
+            { prompt: 'eine Taschenlampe', emoji: '🔦', maxPoints: 150 },
+            { prompt: 'ein Fernglas', emoji: '🔭', maxPoints: 150 },
+            { prompt: 'einen Föhn', emoji: '💨', maxPoints: 150 },
+            { prompt: 'einen Hummer', emoji: '🦞', maxPoints: 150 },
+            { prompt: 'eine Qualle', emoji: '🪼', maxPoints: 150 },
+            { prompt: 'einen Schwan', emoji: '🦢', maxPoints: 150 },
+            { prompt: 'ein Seepferdchen', emoji: '🌊🐴', maxPoints: 150 },
+            { prompt: 'einen Storch', emoji: '🪶', maxPoints: 150 },
+            { prompt: 'einen Drachen, der Feuer spuckt', emoji: '🐉🔥', maxPoints: 200 },
+            { prompt: 'eine Hexe auf einem Besen', emoji: '🧙🧹', maxPoints: 200 },
+            { prompt: 'ein Walross auf einer Eisscholle', emoji: '🦭🧊', maxPoints: 200 },
+            { prompt: 'einen Tiger, der durch einen Reifen springt', emoji: '🐯⭕', maxPoints: 200 },
+            { prompt: 'ein Zirkuszelt mit Fahne', emoji: '🎪🚩', maxPoints: 200 },
+            { prompt: 'einen Biber mit einem Ast', emoji: '🦫🪵', maxPoints: 200 },
+            { prompt: 'einen Traktor mit Anhänger', emoji: '🚜', maxPoints: 200 },
+            { prompt: 'ein U-Boot mit zwei Bullaugen', emoji: '🌊🫧', maxPoints: 200 },
+            { prompt: 'eine Waschmaschine voller Socken', emoji: '🧺🧦', maxPoints: 200 },
+            { prompt: 'ein Eichhörnchen mit einer Eichel', emoji: '🐿️', maxPoints: 200 },
+            { prompt: 'einen Maulwurf im Erdhügel', emoji: '🕳️', maxPoints: 200 },
+            { prompt: 'ein Krokodil mit Zahnbürste', emoji: '🐊🪥', maxPoints: 200 },
+            { prompt: 'einen Schneepflug im Schnee', emoji: '🚜❄️', maxPoints: 200 },
+            { prompt: 'eine Möwe mit einem Fisch im Schnabel', emoji: '🐦🐟', maxPoints: 200 },
+            { prompt: 'eine Maus auf einem Stück Käse', emoji: '🐭🧀', maxPoints: 200 },
+            { prompt: 'einen Raben auf einer Vogelscheuche', emoji: '🐦‍⬛🌾', maxPoints: 200 },
+            { prompt: 'einen Wasserfall zwischen Felsen', emoji: '💦🪨', maxPoints: 200 },
+            { prompt: 'eine Schildkröte auf einem Skateboard', emoji: '🐢🛹', maxPoints: 200 }
+          ])
           .filter((task) => task.maxPoints <= 200 && !NOT_GUESSABLE.test(task.prompt))
           .map((task) => ({ ...task, key: sanitizeKey(task.prompt) }));
         function sanitizeKey(prompt) {
@@ -881,6 +937,23 @@
         }
         const getDuelLevel = (key) => DUEL_LEVELS.find((level) => level.key === key) || DUEL_LEVELS[0];
         const getDuelPool = (levelKey) => DUEL_TASKS.filter((task) => task.maxPoints === getDuelLevel(levelKey).maxPoints);
+        // Pro Stufe den Vorrat ausschöpfen. Beim Neubeginn bleiben die letzten Motive gesperrt.
+        const pickDuelTask = (pool, history) => {
+          let available = pool.filter((task) => !history.used.includes(task.key));
+          if (!available.length) {
+            history.used = [];
+            available = pool;
+          }
+          const choices = available.filter((task) => !history.recent.includes(task.key));
+          const task = choices[Math.floor(Math.random() * choices.length)];
+          history.used.push(task.key);
+          history.recent = [...history.recent, task.key].slice(-(2 * DUEL_ROUNDS - 1));
+          return task;
+        };
+        const duelBonusMs = (player) => player.noEmoji ? DUEL_NO_EMOJI_SECONDS * 1000 : 0;
+        const duelLimitMs = (player) => DUEL_TURN_SECONDS * 1000 + duelBonusMs(player);
+        const duelScoreMs = (lookMs, player, penaltyMs) => Math.max(0, lookMs - duelBonusMs(player) + penaltyMs);
+
         // "einen Fisch im Meer" -> "Fisch": das erste großgeschriebene Wort ist das Hauptmotiv.
         const headWord = (prompt) => (prompt.match(/\b[A-ZÄÖÜ][\wäöüß]*/) || [prompt])[0];
 
@@ -903,6 +976,9 @@
             .concat(NOTHING_OPTIONS);
         };
 
+        const duelWritingNotice = (strikes) => strikes === 1
+          ? 'Erste Warnung. Male dein Motiv ohne Buchstaben.'
+          : `Zweiter Schreibverstoß. Zur Wertung dieses Bildes kommen ${DUEL_WRITING_PENALTY_SECONDS} Sekunden dazu.`;
         const formatSeconds = (ms) => `${Math.round(ms / 1000)} s`;
 
         // Sprachausgabe wie im Zahlen-Flieger: ausdrücklich eine deutsche Stimme wählen
@@ -958,10 +1034,12 @@
           const rounds = [];
           for (let round = 0; round < DUEL_ROUNDS; round += 1) {
             const entries = [0, 1].map((playerIdx) => duel.turns.find((turn) => turn.round === round && turn.playerIdx === playerIdx));
+            if (entries.every((turn) => !turn)) break;
             const times = entries.map((turn) => (turn?.recognized ? turn.timeMs : null));
             let winnerIdx = null;
             if (times[0] !== null && (times[1] === null || times[0] < times[1])) winnerIdx = 0;
             if (times[1] !== null && (times[0] === null || times[1] < times[0])) winnerIdx = 1;
+            if (entries.some((turn) => !turn)) winnerIdx = null;
             if (winnerIdx !== null) wins[winnerIdx] += 1;
             entries.forEach((turn, idx) => {
               if (turn?.recognized) { hits[idx] += 1; totalMs[idx] += turn.timeMs; }
@@ -972,11 +1050,20 @@
           if (wins[0] !== wins[1]) winnerIdx = wins[0] > wins[1] ? 0 : 1;
           else if (hits[0] !== hits[1]) winnerIdx = hits[0] > hits[1] ? 0 : 1;
           else if (hits[0] > 0 && totalMs[0] !== totalMs[1]) winnerIdx = totalMs[0] < totalMs[1] ? 0 : 1;
+          if (duel.forfeitIdx != null) winnerIdx = 1 - duel.forfeitIdx;
           return { wins, hits, totalMs, rounds, winnerIdx };
         };
 
         const readLocalJson = (key, fallback) => {
           try { return JSON.parse(localStorage.getItem(key) || '') || fallback; } catch { return fallback; }
+        };
+        const getDuelPreferences = (id) => {
+          const saved = readLocalJson('malAtelierDuelPreferences', {})[id];
+          const value = saved?.confidence;
+          return {
+            confidence: Number.isInteger(value) && value >= DUEL_DEFAULT_CONFIDENCE && value <= DUEL_MAX_CONFIDENCE ? value : DUEL_DEFAULT_CONFIDENCE,
+            noEmoji: saved?.noEmoji === true
+          };
         };
         const duelPairKey = (idA, idB) => [idA, idB].sort().join('|');
 
@@ -1526,7 +1613,7 @@
           const photoInputRef = useRef(null);
 
           // Mal-Duell
-          const [duelSetup, setDuelSetup] = useState(null); // { ids: [a, b], levels: [la, lb] }
+          const [duelSetup, setDuelSetup] = useState(null); // IDs, Motivstufen und Erkennungseinstellungen pro Spieler
           const [duel, setDuel] = useState(null); // { players, turns, turnIndex, starter }
           const [duelPhase, setDuelPhase] = useState('countdown'); // countdown | drawing | checking | done
           const [duelCountdown, setDuelCountdown] = useState(3);
@@ -2628,6 +2715,7 @@
             setShowDuelKeyInput(isApiKeyMissing);
             setDuelSetup({
               ids: [firstId, secondId],
+              preferences: [firstId, secondId].map(getDuelPreferences),
               levels: [savedLevels[firstId] || DUEL_LEVELS[0].key, savedLevels[secondId] || DUEL_LEVELS[0].key]
             });
             setErrorText('');
@@ -2636,11 +2724,13 @@
 
           const setDuelSlot = (slot, changes) => {
             setDuelSetup((prev) => {
-              const next = { ids: [...prev.ids], levels: [...prev.levels] };
+              const next = { ids: [...prev.ids], levels: [...prev.levels], preferences: [...prev.preferences] };
               if (changes.id) {
                 next.ids[slot] = changes.id;
+                next.preferences[slot] = getDuelPreferences(changes.id);
                 next.levels[slot] = readLocalJson('malAtelierDuelLevels', {})[changes.id] || next.levels[slot];
               }
+              if (changes.preference) next.preferences[slot] = { ...next.preferences[slot], ...changes.preference };
               if (changes.level) next.levels[slot] = changes.level;
               return next;
             });
@@ -2663,28 +2753,37 @@
           const startDuel = (starter = 0) => {
             if (!duelSetup) return;
             initAudio(); playClick();
-            const players = duelSetup.ids.map((id, idx) => ({ ...duelCandidates.find((c) => c.id === id), level: duelSetup.levels[idx] }));
+            const players = duelSetup.ids.map((id, idx) => ({
+              ...duelCandidates.find((c) => c.id === id),
+              ...duelSetup.preferences[idx],
+              level: duelSetup.levels[idx],
+              strikes: 0
+            }));
+            const preferences = readLocalJson('malAtelierDuelPreferences', {});
+            players.forEach((player, idx) => { preferences[player.id] = duelSetup.preferences[idx]; });
+            localStorage.setItem('malAtelierDuelPreferences', JSON.stringify(preferences));
             const savedLevels = readLocalJson('malAtelierDuelLevels', {});
             players.forEach((p) => { savedLevels[p.id] = p.level; });
             localStorage.setItem('malAtelierDuelLevels', JSON.stringify(savedLevels));
 
-            // Jedes Kind bekommt eigene Motive aus seiner Stufe, kein Motiv kommt doppelt.
-            const used = new Set();
-            const tasksByPlayer = players.map((p) => {
-              const picked = shuffle(getDuelPool(p.level).filter((task) => !used.has(task.key))).slice(0, DUEL_ROUNDS);
-              picked.forEach((task) => used.add(task.key));
-              return picked;
+            const history = readLocalJson('malAtelierDuelTaskHistory', {});
+            const pools = {};
+            players.forEach(({ level }) => {
+              pools[level] = getDuelPool(level);
+              history[level] ??= { used: [], recent: [] };
             });
 
             const turns = [];
             for (let round = 0; round < DUEL_ROUNDS; round += 1) {
               const first = (starter + round) % 2;
               [first, 1 - first].forEach((playerIdx) => {
-                const task = tasksByPlayer[playerIdx][round];
+                const level = players[playerIdx].level;
+                const task = pickDuelTask(pools[level], history[level]);
                 turns.push({ round, playerIdx, task, options: buildDuelOptions(task), recognized: false, timeMs: null, image: '' });
               });
             }
 
+            localStorage.setItem('malAtelierDuelTaskHistory', JSON.stringify(history));
             setDuel({ players, turns, turnIndex: 0, starter });
             setDuelRewards(null);
             setErrorText('');
@@ -2708,10 +2807,14 @@
               task: currentDuelTurn.task,
               options: currentDuelTurn.options,
               start: 0,
+              limitMs: duelLimitMs(currentDuelPlayer),
+              strikes: currentDuelPlayer.strikes,
+              writingVisible: false,
+              penaltyMs: 0,
               sentVersion: 0,
               nextLook: 1,      // Nummer des nächsten KI-Blicks (bei 3 s, 6 s, 9 s ...)
               pending: 0,       // Anfragen, auf deren Antwort wir noch warten
-              lastAnswered: 0,  // jüngster beantworteter Blick (ältere Antworten überschreiben die Anzeige nicht)
+              responses: Promise.resolve(), // gleichzeitig anfragen, in der Reihenfolge der Bilder werten
               lastSpoken: ''
             };
             setDuelPhase('countdown');
@@ -2805,10 +2908,10 @@
                   },
                   written: {
                     type: 'noul',
-                    instructions: 'Hat das Kind lesbare Buchstaben oder Wörter geschrieben, statt ein Bild zu malen?',
+                    instructions: 'Sind eindeutig als Schrift erkennbare, lesbare Buchstaben oder Wörter zu sehen, auch neben einem Bild? Werte Kreise, Kreuze, Striche, Muster und andere mehrdeutige Formen im Zweifel als Zeichnung.',
                     criteria: {
                       true_description: 'Enthält lesbare Buchstaben oder ein geschriebenes Wort',
-                      false_description: 'Reine Zeichnung ohne geschriebene Wörter'
+                      false_description: 'Keine eindeutig lesbare Schrift'
                     }
                   }
                 }
@@ -2820,10 +2923,11 @@
             }
             const result = await response.json();
             const guess = result?.answers?.guess || {};
+            const written = Number(result?.answers?.written?.noul ?? NaN);
             return {
               choiceKey: guess.choice,
               probs: guess.probabilities || {},
-              written: Number(result?.answers?.written?.noul) || 0
+              written: written >= 0 && written <= 1 ? written : NaN
             };
           };
 
@@ -2833,11 +2937,22 @@
             turnState.phase = 'done';
             setDuelPhase('done');
             const image = getCanvasJpeg(320, 0.75);
-            setDuel((prev) => {
-              if (!prev) return prev;
-              const turns = prev.turns.map((turn, idx) => (idx === prev.turnIndex ? { ...turn, recognized, timeMs: recognized ? timeMs : null, image } : turn));
-              return { ...prev, turns };
-            });
+            const playerIdx = currentDuelTurn.playerIdx;
+            const forfeit = turnState.strikes >= 3;
+            const turns = duel.turns.map((turn, idx) => idx === duel.turnIndex ? {
+              ...turn, recognized, image, lookMs: timeMs, penaltyMs: turnState.penaltyMs,
+              timeMs: recognized ? duelScoreMs(timeMs, currentDuelPlayer, turnState.penaltyMs) : null
+            } : turn);
+            const players = duel.players.map((player, idx) => idx === playerIdx ? { ...player, strikes: turnState.strikes } : player);
+            const updated = { ...duel, turns, players };
+            if (forfeit) {
+              updated.forfeitIdx = playerIdx;
+              updated.turns = turns.slice(0, duel.turnIndex + 1);
+              setDuel(updated);
+              finishDuel(updated);
+              return;
+            }
+            setDuel(updated);
             if (recognized) {
               playSuccess();
               setDuelElapsed(timeMs);
@@ -2853,27 +2968,43 @@
           const lookAtDuelDrawing = async (lookNumber) => {
             const turnState = duelTurnRef.current;
             if (!turnState) return;
-            const lookMs = lookNumber * DUEL_LOOK_SECONDS * 1000;
+            const lookMs = Math.min(lookNumber * DUEL_LOOK_SECONDS * 1000, turnState.limitMs);
             turnState.pending += 1;
             turnState.sentVersion = drawVersionRef.current;
             setDuelLookCount(lookNumber);
             try {
-              const result = await askDuelModel(getModelSnapshot(), turnState.options);
+              const request = askDuelModel(getModelSnapshot(), turnState.options);
+              const answers = Promise.allSettled([turnState.responses, request]);
+              turnState.responses = answers.then(() => {});
+              const [, answer] = await answers;
+              if (answer.status === 'rejected') throw answer.reason;
+              const result = answer.value;
               if (duelTurnRef.current !== turnState || turnState.phase === 'done') return;
               setErrorText('');
 
-              const isWritten = result.written >= DUEL_CHEAT_MIN_PROB;
+              const likelyWriting = result.written >= DUEL_CHEAT_MIN_PROB;
+              if (result.written >= DUEL_WRITING_STRIKE_PROB && !turnState.writingVisible) {
+                turnState.writingVisible = true;
+                turnState.strikes += 1;
+                if (turnState.strikes === 2) turnState.penaltyMs = DUEL_WRITING_PENALTY_SECONDS * 1000;
+                if (turnState.strikes >= 3) {
+                  finishDuelTurn(false, 0);
+                  return;
+                }
+                if (duelVoice) speakGerman(duelWritingNotice(turnState.strikes));
+              } else if (result.written <= 1 - DUEL_WRITING_STRIKE_PROB) {
+                turnState.writingVisible = false;
+              }
+              const isWritten = likelyWriting || turnState.writingVisible;
               const targetProb = Number(result.probs[turnState.task.key]) || 0;
               const top3 = Object.entries(result.probs).sort((a, b) => b[1] - a[1]).slice(0, 3)
                 .map(([key, prob]) => `${key} ${Math.round(prob * 100)} %`).join(', ');
-              console.info(`[Mal-Duell] Blick ${lookNumber} (${lookNumber * DUEL_LOOK_SECONDS} s): ${top3}; gesucht ${turnState.task.key} ${Math.round(targetProb * 100)} %; geschrieben ${Math.round(result.written * 100)} %`);
-              if (!isWritten && result.choiceKey === turnState.task.key && targetProb >= DUEL_TARGET_MIN_PROB) {
+              console.info(`[Mal-Duell] Blick ${lookNumber} (${lookMs / 1000} s): ${top3}; gesucht ${turnState.task.key} ${Math.round(targetProb * 100)} %; geschrieben ${Math.round(result.written * 100)} %`);
+              if (!isWritten && result.choiceKey === turnState.task.key && targetProb >= currentDuelPlayer.confidence / 100) {
                 finishDuelTurn(true, lookMs);
                 return;
               }
 
-              if (lookNumber < turnState.lastAnswered) return;
-              turnState.lastAnswered = lookNumber;
               const option = turnState.options.find((entry) => entry.key === result.choiceKey);
               const isNothing = !option || NOTHING_KEYS.includes(option.key);
               // Das gesuchte Motiv liegt vorn, aber noch unter der Schwelle: "Fast!" statt eines scheinbar fertigen "Ich sehe ...".
@@ -2883,25 +3014,20 @@
                 const entry = turnState.options.find((candidate) => candidate.key === key);
                 return { key, label: entry?.short || entry?.label || key, emoji: entry?.emoji || '', prob };
               });
-              setDuelGuess({ label: option?.label || '', emoji: option?.emoji || '', prob: Number(result.probs[result.choiceKey]) || 0, isNothing, isWritten, isAlmost, top });
-              if (isWritten) {
-                if (duelVoice && turnState.lastSpoken !== 'geschrieben' && speakGerman('Nicht schreiben, malen!', false)) {
-                  turnState.lastSpoken = 'geschrieben';
-                }
-                return;
-              }
+              setDuelGuess({ label: option?.label || '', emoji: option?.emoji || '', prob: Number(result.probs[result.choiceKey]) || 0, isNothing, isWritten, isAlmost, top, strikes: turnState.strikes });
+              if (isWritten || isNothing) return;
               const sentence = isAlmost
                 ? `Vielleicht sehe ich ${option.label}, aber ich bin mir noch nicht ganz sicher.`
                 : `Ich sehe ${option.label}.`;
-              if (duelVoice && !isNothing && option.key !== turnState.lastSpoken && speakGerman(sentence, false)) {
+              if (duelVoice && option.key !== turnState.lastSpoken && speakGerman(sentence, false)) {
                 turnState.lastSpoken = option.key;
               }
             } catch (err) {
               console.error(err);
-              if (duelTurnRef.current === turnState) setErrorText(err.message || 'KI-Erkennung fehlgeschlagen.');
+              if (duelTurnRef.current === turnState && turnState.phase !== 'done') setErrorText(err.message || 'KI-Erkennung fehlgeschlagen.');
             } finally {
               turnState.pending -= 1;
-              if (turnState.phase === 'checking' && turnState.pending === 0) finishDuelTurn(false, 0);
+              if (duelTurnRef.current === turnState && turnState.phase === 'checking' && turnState.pending === 0) finishDuelTurn(false, 0);
             }
           };
 
@@ -2913,13 +3039,13 @@
             const elapsed = performance.now() - turnState.start;
             setDuelElapsed(elapsed);
 
-            if (elapsed >= turnState.nextLook * DUEL_LOOK_SECONDS * 1000) {
+            if (elapsed >= Math.min(turnState.nextLook * DUEL_LOOK_SECONDS * 1000, turnState.limitMs)) {
               const lookNumber = turnState.nextLook;
               turnState.nextLook += 1;
               if (drawVersionRef.current > 0 && drawVersionRef.current !== turnState.sentVersion) lookAtDuelDrawing(lookNumber);
             }
 
-            if (elapsed >= DUEL_TURN_SECONDS * 1000) {
+            if (elapsed >= turnState.limitMs) {
               turnState.phase = 'checking';
               setDuelPhase('checking');
               if (turnState.pending === 0) finishDuelTurn(false, 0);
@@ -3319,7 +3445,7 @@
                     <div className="text-5xl shrink-0" aria-hidden="true">⚔️</div>
                     <div className="flex-1 min-w-0">
                       <p className="font-black text-sky-900">Mal-Duell für 2</p>
-                      <p className="text-sm text-slate-600 font-medium">Abwechselnd malen, die KI rät live mit: Wer schneller erkannt wird, gewinnt die Runde. Jeder spielt auf seiner eigenen Stufe.</p>
+                      <p className="text-sm text-slate-600 font-medium">Abwechselnd malen, die KI rät live mit: Die kürzere gewertete Zeit gewinnt die Runde. Jeder spielt auf seiner eigenen Stufe.</p>
                     </div>
                     <button
                       onClick={openDuelSetup}
@@ -3880,8 +4006,12 @@
                   <div className="text-6xl mb-2 animate-float">⚔️</div>
                   <h1 className="text-3xl md:text-4xl font-black text-slate-800 mb-2">Mal-<span className="text-sky-600">Duell</span></h1>
                   <p className="text-slate-600 font-medium mb-5">
-                    {DUEL_ROUNDS} Runden, ihr malt abwechselnd. Die KI rät live mit - wer schneller erkannt wird, gewinnt die Runde.
-                    Max. {DUEL_TURN_SECONDS} Sekunden pro Bild.
+                    {DUEL_ROUNDS} Runden, ihr malt abwechselnd. Die KI rät live mit - die kürzere gewertete Zeit gewinnt.
+                    Mit Emoji habt ihr {DUEL_TURN_SECONDS} Sekunden pro Bild.
+                  </p>
+                  <p className="text-sm text-slate-600 mb-4">
+                    Malt ohne Buchstaben. Beim ersten Schreibverstoß gibt es eine Warnung, beim zweiten {DUEL_WRITING_PENALTY_SECONDS} Sekunden zur Wertung dazu.
+                    Beim dritten verliert das Kind das Duell.
                   </p>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 text-left">
@@ -3918,6 +4048,22 @@
                             </button>
                           ))}
                         </div>
+                        <div className="mt-4">
+                          <label htmlFor={`duel-confidence-${slot}`} className="flex justify-between gap-2 text-sm font-bold text-slate-700">
+                            Wie sicher muss die KI sein?
+                            <span className={DUEL_COLORS[slot].text}>{duelSetup.preferences[slot].confidence} %</span>
+                          </label>
+                          <input id={`duel-confidence-${slot}`} type="range" className="w-full"
+                            min={DUEL_DEFAULT_CONFIDENCE} max={DUEL_MAX_CONFIDENCE} step={5}
+                            value={duelSetup.preferences[slot].confidence} aria-valuetext={`${duelSetup.preferences[slot].confidence} Prozent`}
+                            onChange={(event) => setDuelSlot(slot, { preference: { confidence: Number(event.target.value) } })} />
+                          <p className="text-xs text-slate-600">Je höher, desto eindeutiger muss dein Bild sein.</p>
+                        </div>
+                        <label className="flex items-start gap-2 mt-3 text-sm font-bold text-slate-700">
+                          <input type="checkbox" className="mt-1" checked={duelSetup.preferences[slot].noEmoji}
+                            onChange={(event) => setDuelSlot(slot, { preference: { noEmoji: event.target.checked } })} />
+                          Ohne Motiv-Emoji spielen (+{DUEL_NO_EMOJI_SECONDS} s Malzeit, −{DUEL_NO_EMOJI_SECONDS} s bei der Wertung)
+                        </label>
                       </div>
                     ))}
                   </div>
@@ -3984,7 +4130,11 @@
                     <ProfileAvatar profile={currentDuelPlayer} size={112} className="shadow-lg" />
                   </div>
                   <h1 className="text-4xl font-black text-slate-800 mb-1">{currentDuelPlayer.name} ist dran!</h1>
-                  <p className="text-slate-500 font-semibold mb-6">{level.symbol} Stufe {level.label} · Das Motiv siehst du gleich.</p>
+                  <p className="text-slate-500 font-semibold mb-6">{level.symbol} Stufe {level.label} · Erkennung ab {currentDuelPlayer.confidence} %
+                    {currentDuelPlayer.noEmoji && ` · Ohne Emoji (+${DUEL_NO_EMOJI_SECONDS} s)`}</p>
+                  {currentDuelPlayer.strikes > 0 && <p className="text-sm font-bold text-slate-700 mb-3">
+                    {currentDuelPlayer.strikes === 1 ? 'Du hattest eine Schreibwarnung.' : 'Achtung, beim nächsten Schreibverstoß verlierst du das Duell.'}
+                  </p>}
                   <button
                     onClick={beginDuelTurn}
                     className={`w-full ${colors.solid} ${colors.hover} text-white font-black text-3xl py-5 rounded-2xl shadow-lg`}
@@ -4002,7 +4152,8 @@
           if (screen === 'duel_draw' && duel && currentDuelTurn) {
             const colors = DUEL_COLORS[currentDuelTurn.playerIdx];
             const task = currentDuelTurn.task;
-            const limitMs = DUEL_TURN_SECONDS * 1000;
+            const limitMs = duelLimitMs(currentDuelPlayer);
+            const showEmoji = !currentDuelPlayer.noEmoji;
             const remainingMs = Math.max(0, limitMs - duelElapsed);
             const isLastTurn = duel.turnIndex >= duel.turns.length - 1;
             const nextPlayer = isLastTurn ? null : duel.players[duel.turns[duel.turnIndex + 1].playerIdx];
@@ -4022,7 +4173,7 @@
 
                   <div className="bg-white rounded-2xl shadow px-4 py-3 mb-2 text-center">
                     <p className="text-2xl md:text-3xl font-black text-slate-800 leading-tight">
-                      {task.emoji} Male {task.prompt}
+                      {showEmoji && task.emoji} Male {task.prompt}
                     </p>
                     <div className="h-2 bg-slate-100 rounded-full mt-2 overflow-hidden">
                       <div className={`h-full ${colors.solid} transition-all duration-100`} style={{ width: `${(remainingMs / limitMs) * 100}%` }} />
@@ -4043,7 +4194,7 @@
 
                     {duelPhase === 'countdown' && (
                       <div className="absolute inset-0 rounded-2xl bg-white/85 flex flex-col items-center justify-center text-center p-4">
-                        <p className="text-6xl mb-2">{task.emoji}</p>
+                        {showEmoji && <p className="text-6xl mb-2">{task.emoji}</p>}
                         <p key={duelCountdown} className="text-8xl font-black text-slate-800 animate-pop-in">{duelCountdown > 0 ? duelCountdown : 'Los!'}</p>
                       </div>
                     )}
@@ -4060,14 +4211,18 @@
                           {currentDuelTurn.recognized ? (
                             <>
                               <p className="text-6xl mb-1">🎉</p>
-                              <p className="text-2xl font-black text-green-700">Erkannt nach</p>
+                              <p className="text-2xl font-black text-green-700">Gewertete Zeit</p>
                               <p className="text-5xl font-black text-slate-800 my-2 tabular-nums">{formatSeconds(currentDuelTurn.timeMs)}</p>
+                              <p className="text-sm font-semibold text-slate-600">Erkannt nach {formatSeconds(currentDuelTurn.lookMs)}
+                                {!showEmoji && ` · −${DUEL_NO_EMOJI_SECONDS} s ohne Emoji`}
+                                {currentDuelTurn.penaltyMs > 0 && ` · +${DUEL_WRITING_PENALTY_SECONDS} s Zeitstrafe`}
+                              </p>
                             </>
                           ) : (
                             <>
                               <p className="text-6xl mb-1">🙈</p>
                               <p className="text-2xl font-black text-slate-700">Nicht erkannt</p>
-                              <p className="text-sm font-semibold text-slate-500 my-2">Du solltest {task.emoji} {task.prompt} malen.</p>
+                              <p className="text-sm font-semibold text-slate-500 my-2">Du solltest {showEmoji && task.emoji} {task.prompt} malen.</p>
                             </>
                           )}
                           <button
@@ -4081,6 +4236,9 @@
                     )}
                   </div>
 
+                  {duelGuess?.strikes > currentDuelPlayer.strikes && duelPhase !== 'done' && (
+                    <p role="status" className="text-center font-bold text-red-600 mt-2">{duelWritingNotice(duelGuess.strikes)}</p>
+                  )}
                   <div className="min-h-[5.5rem] flex flex-col items-center justify-start gap-1.5 my-2">
                     {duelPhase === 'drawing' && (
                       <>
@@ -4089,19 +4247,20 @@
                           {!duelGuess ? (
                             <span className="font-bold text-slate-500">Fang an zu malen, ich schaue alle {DUEL_LOOK_SECONDS} Sekunden hin!</span>
                           ) : duelGuess.isWritten ? (
-                            <span className="font-bold text-red-600">✏️ Nicht schreiben - malen!</span>
+                            <span className="font-bold text-red-600">Male ohne Buchstaben. Mit ↩️ kannst du sie entfernen.</span>
                           ) : duelGuess.isNothing ? (
                             <span className="font-bold text-slate-500">Ich sehe ... noch nichts.</span>
                           ) : duelGuess.isAlmost ? (
                             <span key={`fast-${duelGuess.label}`} className="font-bold text-amber-700 leading-tight animate-pop-in">
-                              Vielleicht sehe ich {duelGuess.emoji} {duelGuess.label}, aber ich bin mir noch nicht ganz sicher ...
+                              Vielleicht sehe ich {showEmoji && duelGuess.emoji} {duelGuess.label}, aber ich bin mir noch nicht ganz sicher ...
                             </span>
                           ) : (
                             <span key={duelGuess.label} className="font-bold text-slate-700 leading-tight animate-pop-in">
-                              Ich sehe ... {duelGuess.emoji} {duelGuess.label}{duelGuess.prob < 0.5 ? '?' : '!'}
+                              Ich sehe ... {showEmoji && duelGuess.emoji} {duelGuess.label}{duelGuess.prob < 0.5 ? '?' : '!'}
                             </span>
                           )}
                         </div>
+                        <p className="text-sm font-bold text-slate-600">Dein Motiv zählt ab {currentDuelPlayer.confidence} %.</p>
                         {duelGuess?.top?.length > 0 && !duelGuess.isWritten && (
                           <div className="flex flex-wrap justify-center gap-1.5 max-w-full" aria-label="Die drei wahrscheinlichsten Antworten der KI">
                             {duelGuess.top.map((entry) => {
@@ -4117,7 +4276,7 @@
                                     aria-hidden="true"
                                   />
                                   <span className="relative flex items-center gap-1 min-w-0">
-                                    <span className="shrink-0">{entry.emoji}</span>
+                                    {showEmoji && <span className="shrink-0">{entry.emoji}</span>}
                                     <span className="truncate">{entry.label}</span>
                                     <span className="shrink-0 tabular-nums opacity-70">{Math.round(entry.prob * 100)} %</span>
                                   </span>
@@ -4162,6 +4321,9 @@
                       <h1 className="text-4xl font-black text-slate-800 mb-1">Unentschieden!</h1>
                     </>
                   )}
+                  {duel.forfeitIdx != null && (
+                    <p className="font-bold text-slate-700">Das Duell endet mit dem dritten Schreibverstoß von {duel.players[duel.forfeitIdx].name}.</p>
+                  )}
                   <div className="my-4">{renderDuelScore()}</div>
 
                   {duelRewards && (
@@ -4187,13 +4349,15 @@
                         <div className="grid grid-cols-2 gap-3">
                           {entries.map((turn, idx) => (
                             <div key={idx} className={`rounded-xl p-2 border-2 ${winnerIdx === idx ? 'border-yellow-400 bg-yellow-50' : `${DUEL_COLORS[idx].border} bg-white`}`}>
-                              {turn?.image
-                                ? <img src={turn.image} alt={turn.task.prompt} className="w-full aspect-square object-cover rounded-lg border border-slate-200 bg-white" />
-                                : <div className="w-full aspect-square rounded-lg bg-slate-100" />}
-                              <p className="text-xs font-bold text-slate-600 mt-1 leading-tight">{turn?.task.emoji} {turn?.task.prompt}</p>
-                              <p className={`font-black text-lg ${turn?.recognized ? 'text-slate-800' : 'text-slate-400'}`}>
-                                {winnerIdx === idx && '🥇 '}{turn?.recognized ? formatSeconds(turn.timeMs) : 'nicht erkannt'}
-                              </p>
+                              {turn ? (<>
+                                {turn.image
+                                  ? <img src={turn.image} alt={turn.task.prompt} className="w-full aspect-square object-cover rounded-lg border border-slate-200 bg-white" />
+                                  : <div className="w-full aspect-square rounded-lg bg-slate-100" />}
+                                <p className="text-xs font-bold text-slate-600 mt-1 leading-tight">{turn.task.emoji} {turn.task.prompt}</p>
+                                <p className={`font-black text-lg ${turn.recognized ? 'text-slate-800' : 'text-slate-400'}`}>
+                                  {winnerIdx === idx && '🥇 '}{turn.recognized ? formatSeconds(turn.timeMs) : 'nicht erkannt'}
+                                </p>
+                              </>) : <p className="text-sm text-slate-500">Nicht gespielt</p>}
                             </div>
                           ))}
                         </div>
